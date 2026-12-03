@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from conftest import ORIGIN, csrf_headers, register
+from conftest import ORIGIN, DMLStatementObserver, csrf_headers, register
 from fastapi.testclient import TestClient
 
 
@@ -102,7 +102,10 @@ def test_import_health_report_lifecycle_and_idempotency(client: TestClient) -> N
     assert len(detail_resp.json()["observations"]) == 2
 
 
-def test_repeated_gets_do_not_write_reports(client: TestClient) -> None:
+def test_repeated_gets_do_not_write_reports(
+    client: TestClient,
+    dml_observer: DMLStatementObserver,
+) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
     payload = _recent_report_payload()
@@ -115,9 +118,22 @@ def test_repeated_gets_do_not_write_reports(client: TestClient) -> None:
     assert resp.status_code == 201
     report_id = resp.json()["id"]
 
-    for _ in range(3):
-        assert client.get(f"/v1/persons/{person_id}/reports").status_code == 200
-        assert client.get(f"/v1/persons/{person_id}/reports/{report_id}").status_code == 200
+    other = TestClient(client.app, base_url=ORIGIN)
+    assert register(other, email="health-report-readonly-other@example.com").status_code == 201
+    anonymous = TestClient(client.app, base_url=ORIGIN)
+
+    with dml_observer.capture() as statements:
+        for _ in range(3):
+            assert client.get(f"/v1/persons/{person_id}/reports").status_code == 200
+            assert client.get(f"/v1/persons/{person_id}/reports/{report_id}").status_code == 200
+        missing = client.get(f"/v1/persons/{person_id}/reports/{UUID(int=0)}")
+        foreign_list = other.get(f"/v1/persons/{person_id}/reports")
+        foreign_detail = other.get(f"/v1/persons/{person_id}/reports/{report_id}")
+        unauthenticated = anonymous.get(f"/v1/persons/{person_id}/reports")
+
+    assert missing.status_code == foreign_list.status_code == foreign_detail.status_code == 404
+    assert unauthenticated.status_code == 401
+    assert statements == []
 
 
 def test_pending_reports_excluded_and_confirmed_included_in_today_guidance(

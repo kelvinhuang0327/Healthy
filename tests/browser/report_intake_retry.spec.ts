@@ -37,7 +37,12 @@ test("retry UI restores the failed ID and confirms only human-corrected Chinese 
   const modelSource = process.env.HEALTHY_TEST_RETRY_MODEL_SOURCE;
   const modelDirectory = process.env.HEALTHY_OCR_TESSDATA_DIR;
   const handoffPath = process.env.HEALTHY_TEST_RETRY_STATE_PATH;
-  test.skip(!scan || !wrong || !modelSource || !modelDirectory || !handoffPath, "Requires disposable synthetic retry fixtures and an isolated test model directory");
+  if (!scan || !wrong || !modelSource || !modelDirectory || !handoffPath) {
+    if (process.env.HEALTHY_REQUIRE_CI_OCR_FIXTURES === "true") {
+      throw new Error("CI requires all synthetic retry fixture and model paths");
+    }
+    test.skip(true, "Requires disposable synthetic retry fixtures and an isolated test model directory");
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   const email = `retry-ui-${crypto.randomUUID()}@example.com`;
   await register(page, email, "合成重試人物");
@@ -93,7 +98,7 @@ test("retry UI restores the failed ID and confirms only human-corrected Chinese 
   await expect(page.getByTestId("confirmed-health-report")).toContainText("93.25");
   await expect(page.getByTestId("report-intake-message")).toContainText("already confirmed");
   await page.getByTestId("confirmed-report-history-link").click();
-  await expect(page.getByTestId("history-item")).toContainText("93.25");
+  await expect(page.getByTestId("history-item").filter({ hasText: "93.25" })).toBeVisible();
   const html = await downloadSummary(page);
   expect(html).toContain("93.2500");
   expect(html).toContain("血糖");
@@ -118,7 +123,12 @@ test("retry UI restores the failed ID and confirms only human-corrected Chinese 
 
 test("after real service restart the reviewed report persists in History and downloaded summary", async ({ page, context }) => {
   const handoffPath = process.env.HEALTHY_TEST_RETRY_STATE_PATH;
-  test.skip(!handoffPath, "Requires the synthetic handoff from the preceding service run");
+  if (!handoffPath) {
+    if (process.env.HEALTHY_REQUIRE_CI_OCR_FIXTURES === "true") {
+      throw new Error("CI requires HEALTHY_TEST_RETRY_STATE_PATH for the restart case");
+    }
+    test.skip(true, "Requires the synthetic handoff from the preceding service run");
+  }
   const state = JSON.parse(await readFile(handoffPath!, "utf8")) as Handoff;
   await page.goto("/");
   const login = page.getByTestId("login-form");
@@ -134,7 +144,7 @@ test("after real service restart the reviewed report persists in History and dow
   expect(rows[0].id).toBe(state.intakeId);
   expect(rows[0].report_id).toBe(state.reportId);
   await page.getByTestId("confirmed-report-history-link").click();
-  await expect(page.getByTestId("history-item")).toContainText("93.25");
+  await expect(page.getByTestId("history-item").filter({ hasText: "93.25" })).toBeVisible();
   const html = await downloadSummary(page);
   expect(html).toContain("93.2500");
   expect(html).toContain("血糖");

@@ -3,7 +3,12 @@ import { readFile } from "node:fs/promises";
 
 test("cross-page supplemental measurements preserve repeats, conflict hints and confirmed History", async ({ page }, testInfo) => {
   const fixture = process.env.HEALTHY_TEST_SUPPLEMENT_PDF_PATH;
-  test.skip(!fixture, "Provide the synthetic cross-page PDF and local OCR tools");
+  if (!fixture) {
+    if (process.env.HEALTHY_REQUIRE_CI_OCR_FIXTURES === "true") {
+      throw new Error("CI requires HEALTHY_TEST_SUPPLEMENT_PDF_PATH");
+    }
+    test.skip(true, "Provide the synthetic cross-page PDF and local OCR tools");
+  }
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await register(page, `supplement-${Date.now()}@example.com`, "Synthetic Cross Page Owner");
@@ -57,7 +62,12 @@ for (const scenario of [
   test(`real ${scenario.label} (${scenario.variable}) requires correction and persists confirmation on mobile`, async ({ page }) => {
     test.setTimeout(60_000);
     const fixture = process.env[scenario.variable];
-    test.skip(!fixture, `Provide ${scenario.variable} with a synthetic raster PDF and local OCR tools`);
+    if (!fixture) {
+      if (process.env.HEALTHY_REQUIRE_CI_OCR_FIXTURES === "true") {
+        throw new Error(`CI requires ${scenario.variable}`);
+      }
+      test.skip(true, `Provide ${scenario.variable} with a synthetic raster PDF and local OCR tools`);
+    }
     await page.setViewportSize({ width: 390, height: 844 });
     await register(page, `ocr-${scenario.variable}-${Date.now()}@example.com`, "Synthetic OCR Owner");
     await page.getByTestId("person-card").first().click();

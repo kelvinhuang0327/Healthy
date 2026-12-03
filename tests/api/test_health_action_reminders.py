@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
-from conftest import DATABASE_URL, csrf_headers, register
+from conftest import DATABASE_URL, DMLStatementObserver, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.application import services
 from healthy.domain import reminders as reminders_domain
@@ -282,6 +282,41 @@ def test_due_get_is_owned_zero_write_and_suppresses_completed_actions(client: Te
     assert [row["action_id"] for row in first.json()] == [todo_id]
     assert first.json() == second.json()
     assert after == before
+
+
+def test_reminder_gets_emit_no_dml_for_success_and_not_found(
+    client: TestClient,
+    dml_observer: DMLStatementObserver,
+) -> None:
+    assert register(client).status_code == 201
+    person_id = _person_id(client)
+    action_id = _create_action(client, person_id)
+    assert _put_reminder(client, person_id, action_id).status_code == 200
+
+    other = TestClient(client.app, base_url="http://127.0.0.1:3000")
+    assert register(other, email="reminder-readonly-other@example.com").status_code == 201
+    anonymous = TestClient(client.app, base_url="http://127.0.0.1:3000")
+    missing_person_id = str(uuid.uuid4())
+    missing_action_id = str(uuid.uuid4())
+
+    with dml_observer.capture() as statements:
+        own_reminder = client.get(_reminder_url(person_id, action_id))
+        repeated_reminder = client.get(_reminder_url(person_id, action_id))
+        own_due = client.get(_due_url(person_id))
+        repeated_due = client.get(_due_url(person_id))
+        missing_reminder = client.get(_reminder_url(person_id, missing_action_id))
+        missing_due = client.get(_due_url(missing_person_id))
+        foreign_reminder = other.get(_reminder_url(person_id, action_id))
+        foreign_due = other.get(_due_url(person_id))
+        unauthenticated_reminder = anonymous.get(_reminder_url(person_id, action_id))
+        unauthenticated_due = anonymous.get(_due_url(person_id))
+
+    assert own_reminder.status_code == repeated_reminder.status_code == 200
+    assert own_due.status_code == repeated_due.status_code == 200
+    assert missing_reminder.status_code == missing_due.status_code == 404
+    assert foreign_reminder.status_code == foreign_due.status_code == 404
+    assert unauthenticated_reminder.status_code == unauthenticated_due.status_code == 401
+    assert statements == []
 
 
 def test_acknowledge_is_local_date_idempotent_and_does_not_complete_action(

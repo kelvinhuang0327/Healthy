@@ -7,6 +7,7 @@ SQLITE_TEST_DATABASE_URL := sqlite+pysqlite:///$(SQLITE_DATABASE_PATH)
 LEGACY_POSTGRES_TEST_ENV := TZ=UTC HEALTHY_ENV=test HEALTHY_DATABASE_URL=$(SQLITE_TEST_DATABASE_URL) HEALTHY_COOKIE_SECURE=false HEALTHY_ALLOWED_ORIGINS=http://127.0.0.1:3000
 NPM_ENV := npm_config_cache=$(CURDIR)/.npm-cache
 NODE_VERSION := 24.18.0
+HEALTHY_PLAYWRIGHT_BROWSERS_PATH ?= .playwright
 LOCAL_DATA_DIR ?= $(HOME)/.healthy
 LOCAL_DATABASE_PATH ?= $(LOCAL_DATA_DIR)/healthy.db
 LOCAL_DATABASE_URL ?= sqlite+pysqlite:///$(LOCAL_DATABASE_PATH)
@@ -62,7 +63,7 @@ openapi-check:
 	$(TEST_ENV) uv run python scripts/check_openapi.py
 
 api-test:
-	$(TEST_ENV) uv run pytest tests/api
+	$(TEST_ENV) uv run --extra report-ocr --extra legacy-postgres pytest tests/api
 
 api-lint:
 	uv run ruff format --check apps/api tests/api scripts migrations
@@ -81,11 +82,17 @@ web-build:
 	$(NPM_ENV) npm run web:build
 
 browser-test: db-reset migrate web-build
-	$(TEST_ENV) $(NPM_ENV) PLAYWRIGHT_BROWSERS_PATH=.playwright npm run test:browser
+	@test -n "$(HEALTHY_TEST_FIXTURE_DIR)" || { echo "Set HEALTHY_TEST_FIXTURE_DIR to a disposable scratch directory"; exit 2; }
+	@test -n "$(HEALTHY_TEST_RETRY_MODEL_SOURCE)" || { echo "Set HEALTHY_TEST_RETRY_MODEL_SOURCE to the installed OCR tessdata directory"; exit 2; }
+	uv run --extra report-ocr --extra legacy-postgres python -B scripts/generate_ci_test_pdfs.py --output-dir "$(HEALTHY_TEST_FIXTURE_DIR)" --tessdata-source "$(HEALTHY_TEST_RETRY_MODEL_SOURCE)"
+	$(TEST_ENV) $(NPM_ENV) PLAYWRIGHT_BROWSERS_PATH="$(HEALTHY_PLAYWRIGHT_BROWSERS_PATH)" HEALTHY_PLAYWRIGHT_OUTPUT_DIR="$(HEALTHY_TEST_FIXTURE_DIR)/playwright-normal" HEALTHY_REQUIRE_CI_OCR_FIXTURES=true HEALTHY_OCR_TESSDATA_DIR="$(HEALTHY_TEST_RETRY_MODEL_SOURCE)" HEALTHY_TEST_SUPPLEMENT_PDF_PATH="$(HEALTHY_TEST_FIXTURE_DIR)/cross-page-supplement.pdf" HEALTHY_TEST_SCANNED_PDF_PATH="$(HEALTHY_TEST_FIXTURE_DIR)/scanned.pdf" HEALTHY_TEST_MIXED_PDF_PATH="$(HEALTHY_TEST_FIXTURE_DIR)/mixed.pdf" HEALTHY_TEST_FALLBACK_PDF_PATH="$(HEALTHY_TEST_FIXTURE_DIR)/fallback.pdf" npm run test:browser -- --grep-invert "retry UI restores the failed ID|after real service restart"
+	$(TEST_ENV) $(NPM_ENV) PLAYWRIGHT_BROWSERS_PATH="$(HEALTHY_PLAYWRIGHT_BROWSERS_PATH)" HEALTHY_PLAYWRIGHT_OUTPUT_DIR="$(HEALTHY_TEST_FIXTURE_DIR)/playwright-retry" HEALTHY_REQUIRE_CI_OCR_FIXTURES=true HEALTHY_OCR_TESSDATA_DIR="$(HEALTHY_TEST_FIXTURE_DIR)/retry-tessdata" HEALTHY_TEST_SCANNED_PDF_PATH="$(HEALTHY_TEST_FIXTURE_DIR)/scanned.pdf" HEALTHY_TEST_WRONG_RETRY_PDF_PATH="$(HEALTHY_TEST_FIXTURE_DIR)/wrong-retry.pdf" HEALTHY_TEST_RETRY_MODEL_SOURCE="$(HEALTHY_TEST_RETRY_MODEL_SOURCE)" HEALTHY_TEST_RETRY_STATE_PATH="$(HEALTHY_TEST_FIXTURE_DIR)/retry-handoff.json" npm run test:browser -- tests/browser/report_intake_retry.spec.ts --grep "retry UI restores the failed ID"
+	@test -s "$(HEALTHY_TEST_FIXTURE_DIR)/retry-handoff.json" || { echo "Retry browser test did not create its synthetic handoff"; exit 1; }
+	$(TEST_ENV) $(NPM_ENV) PLAYWRIGHT_BROWSERS_PATH="$(HEALTHY_PLAYWRIGHT_BROWSERS_PATH)" HEALTHY_PLAYWRIGHT_OUTPUT_DIR="$(HEALTHY_TEST_FIXTURE_DIR)/playwright-restart" HEALTHY_REQUIRE_CI_OCR_FIXTURES=true HEALTHY_OCR_TESSDATA_DIR="$(HEALTHY_TEST_FIXTURE_DIR)/retry-tessdata" HEALTHY_TEST_RETRY_STATE_PATH="$(HEALTHY_TEST_FIXTURE_DIR)/retry-handoff.json" npm run test:browser -- tests/browser/report_intake_retry.spec.ts --grep "after real service restart"
 
 legacy-postgres-test:
 	@test -n "$(LEGACY_POSTGRES_DATABASE_URL)" || { echo "Set LEGACY_POSTGRES_DATABASE_URL to a synthetic postgresql+psycopg URL"; exit 2; }
-	$(LEGACY_POSTGRES_TEST_ENV) HEALTHY_RUN_LEGACY_POSTGRES_TESTS=true HEALTHY_LEGACY_POSTGRES_DATABASE_URL="$(LEGACY_POSTGRES_DATABASE_URL)" uv run --extra legacy-postgres pytest -m legacy_postgres tests/api/test_legacy_metric_export.py tests/api/test_legacy_metric_bridge_rehearsal.py
+	$(LEGACY_POSTGRES_TEST_ENV) HEALTHY_RUN_LEGACY_POSTGRES_TESTS=true HEALTHY_LEGACY_POSTGRES_DATABASE_URL="$(LEGACY_POSTGRES_DATABASE_URL)" uv run --extra legacy-postgres pytest -m legacy_postgres tests/api/test_legacy_metric_export.py tests/api/test_legacy_metric_bridge_rehearsal.py tests/api/test_legacy_metric_migration.py
 
 focused: api-test openapi-check web-typecheck browser-test
 

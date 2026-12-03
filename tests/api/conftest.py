@@ -4,7 +4,9 @@ import importlib.util
 import os
 import secrets
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import pytest
 from alembic import command
@@ -13,7 +15,7 @@ from fastapi.testclient import TestClient
 from healthy.infrastructure.config import Settings
 from healthy.infrastructure.database import Database
 from healthy.main import create_app
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,15 +37,26 @@ def legacy_postgres_skip_reason() -> str | None:
             "make legacy-postgres-test LEGACY_POSTGRES_DATABASE_URL=..."
         )
     if not LEGACY_POSTGRES_DATABASE_URL:
-        return "set HEALTHY_LEGACY_POSTGRES_DATABASE_URL to a synthetic PostgreSQL source URL"
+        pytest.fail(
+            "legacy PostgreSQL tests were required but "
+            "HEALTHY_LEGACY_POSTGRES_DATABASE_URL is missing",
+            pytrace=False,
+        )
     if not LEGACY_POSTGRES_DATABASE_URL.startswith("postgresql+psycopg://"):
-        return "HEALTHY_LEGACY_POSTGRES_DATABASE_URL must use postgresql+psycopg://"
+        pytest.fail(
+            "legacy PostgreSQL tests were required but the configured URL "
+            "does not use postgresql+psycopg://",
+            pytrace=False,
+        )
     try:
         driver_available = importlib.util.find_spec("psycopg") is not None
     except ModuleNotFoundError:
         driver_available = False
     if not driver_available:
-        return "install the optional driver with uv run --extra legacy-postgres"
+        pytest.fail(
+            "legacy PostgreSQL tests were required but the psycopg driver is missing",
+            pytrace=False,
+        )
     return None
 
 
@@ -59,6 +72,13 @@ def legacy_postgres_engine() -> Engine:
     except Exception as error:
         if engine is not None:
             engine.dispose()
+        opt_in = os.getenv("HEALTHY_RUN_LEGACY_POSTGRES_TESTS", "").strip().casefold()
+        if opt_in in {"1", "true", "yes", "on"}:
+            pytest.fail(
+                "required synthetic PostgreSQL service is unavailable "
+                f"({error.__class__.__name__})",
+                pytrace=False,
+            )
         pytest.skip(
             "synthetic PostgreSQL fixture is unavailable; provide a reachable "
             f"fixture (connection error: {error.__class__.__name__})"
@@ -120,3 +140,38 @@ def register(
             "display_name": display_name,
         },
     )
+
+
+class DMLStatementObserver:
+    """Collect direct SQL INSERT, UPDATE, and DELETE statements for one engine."""
+
+    def __init__(self, engine: Engine) -> None:
+        self.engine = engine
+
+    @contextmanager
+    def capture(self) -> Iterator[list[str]]:
+        statements: list[str] = []
+
+        def record_statement(
+            _connection: Any,
+            _cursor: Any,
+            statement: str,
+            _parameters: Any,
+            _context: Any,
+            _executemany: bool,
+        ) -> None:
+            words = statement.lstrip().split(None, 1)
+            if words and words[0].upper() in {"INSERT", "UPDATE", "DELETE"}:
+                statements.append(words[0].upper())
+
+        event.listen(self.engine, "before_cursor_execute", record_statement)
+        try:
+            yield statements
+        finally:
+            event.remove(self.engine, "before_cursor_execute", record_statement)
+
+
+@pytest.fixture
+def dml_observer(client: TestClient) -> DMLStatementObserver:
+    """Observe the same synthetic database engine used by the API client."""
+    return DMLStatementObserver(client.app.state.database.engine)

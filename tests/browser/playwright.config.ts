@@ -8,6 +8,7 @@ const databaseUrl =
 
 export default defineConfig({
   testDir: ".",
+  outputDir: process.env.HEALTHY_PLAYWRIGHT_OUTPUT_DIR ?? "test-results",
   testMatch: [
     "identity.spec.ts",
     "account_summary.spec.ts",
@@ -36,7 +37,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        "uv run --directory apps/api python -m uvicorn healthy.main:app --host 127.0.0.1 --port 8000",
+        "uv run --extra report-ocr --extra legacy-postgres --directory apps/api python -m uvicorn healthy.main:app --host 127.0.0.1 --port 8000",
       cwd: process.cwd(),
       url: "http://127.0.0.1:8000/v1/session",
       reuseExistingServer: false,
@@ -50,6 +51,9 @@ export default defineConfig({
         HEALTHY_SMTP_HOST: "smtp.invalid",
         HEALTHY_SMTP_FROM_ADDRESS: "no-reply@healthy.invalid",
         HEALTHY_SMTP_STARTTLS: "true",
+        ...(process.env.HEALTHY_OCR_TESSDATA_DIR
+          ? { HEALTHY_OCR_TESSDATA_DIR: process.env.HEALTHY_OCR_TESSDATA_DIR }
+          : {}),
       },
     },
     {

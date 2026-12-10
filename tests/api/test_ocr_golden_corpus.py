@@ -55,10 +55,12 @@ def test_golden_corpus_rejects_identifiable_or_real_data() -> None:
         measure_module.validate_corpus(long_digits)
 
 
-def test_golden_corpus_known_gap_is_reported_not_hidden() -> None:
+def test_golden_corpus_english_single_space_table_gap_is_closed() -> None:
     corpus = measure_module.load_corpus()
     result = measure_module.measure(corpus)
-    non_exact = [case for case in result["per_case"] if not case["exact_case"]]
-    assert [case["id"] for case in non_exact] == ["eng-single-space-table-known-gap"]
-    assert non_exact[0]["missing_codes"] == ["GLUCOSE"]
-    assert non_exact[0]["known_gap"]
+    assert [case for case in result["per_case"] if not case["exact_case"]] == []
+    assert all(not case.get("known_gap") for case in corpus["cases"])
+    by_id = {case["id"]: case for case in result["per_case"]}
+    assert by_id["eng-single-space-table"]["exact_case"]
+    assert by_id["eng-single-space-table-aliases-and-ranges"]["exact_case"]
+    assert by_id["eng-single-space-unknown-and-narrative-rejected"]["exact_case"]

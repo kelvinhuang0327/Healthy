@@ -73,6 +73,40 @@ def test_fullwidth_metadata_values_and_extracted_reference_keep_line_source() ->
     assert triglycerides.reference_range is None
 
 
+def test_english_single_space_table_rows_for_exact_known_labels() -> None:
+    parsed = parse_extracted_text(
+        text=(
+            "Glucose 92 mg/dL\n"
+            "Hemoglobin A1c 5.8 %\n"
+            "Fasting Blood Glucose 95 mg/dL\n"
+            "Total Cholesterol 180 mg/dL (125-200)\n"
+            "Glucose 92 mg/dL reference: 65-99"
+        ),
+        filename="synthetic.pdf",
+        extraction_method="digital_pdf",
+        page_count=1,
+    )
+    assert [(item.code, item.value_numeric, item.unit) for item in parsed.observations] == [
+        ("GLUCOSE", Decimal("92"), "mg/dL"),
+        ("HEMOGLOBIN_A1C", Decimal("5.8"), "%"),
+        ("GLUCOSE", Decimal("95"), "mg/dL"),
+        ("TOTAL_CHOLESTEROL", Decimal("180"), "mg/dL"),
+        ("GLUCOSE", Decimal("92"), "mg/dL"),
+    ]
+    assert parsed.observations[3].reference_range == "125-200"
+    assert parsed.observations[4].reference_range == "65-99"
+
+
+def test_single_space_unknown_or_narrative_lines_are_not_candidates() -> None:
+    parsed = parse_extracted_text(
+        text="Unknown Marker 12 mg/dL\nGlucose monitoring 92 mg/dL\nALT: 25 U/L",
+        filename="synthetic.pdf",
+        extraction_method="digital_pdf",
+        page_count=1,
+    )
+    assert [item.code for item in parsed.observations] == ["ALT"]
+
+
 def test_unknown_chinese_or_mixed_labels_are_not_stripped_into_lab_codes() -> None:
     parsed = parse_extracted_text(
         text=(

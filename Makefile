@@ -17,7 +17,7 @@ LOCAL_BACKUP_DIR ?= $(LOCAL_DATA_DIR)/backups
 .PHONY: help node-check install local local-db-up backup restore db-up db-down db-reset migrate migration-cycle openapi-check api-test api-lint api-typecheck web-typecheck web-lint web-build browser-test legacy-postgres-test focused test
 
 help:
-	@printf '%s\n' 'make local                         Start Healthy on this machine only.' 'make backup                        Save a private SQLite backup (stop Healthy first).' 'make restore BACKUP=/path/file    Validate and confirm a local restore (stop Healthy first).'
+	@printf '%s\n' 'make install                       Install Python, Node, and Playwright dependencies.' 'make local                         Start Healthy on this machine only.' 'make backup                        Save a private SQLite backup (stop Healthy first).' 'make restore BACKUP=/path/file    Validate and confirm a local restore (stop Healthy first).' 'make test                          Run the full verification suite (migration, lint, typecheck, API, OpenAPI, web, browser).' 'make focused                       Run API tests, OpenAPI check, web typecheck, and browser tests.' 'See README.md for data locations, backup/restore details, and known limitations.'
 
 node-check:
 	@node -e 'if (process.versions.node !== "$(NODE_VERSION)") { console.error("Expected Node $(NODE_VERSION), received " + process.versions.node); process.exit(1) }'

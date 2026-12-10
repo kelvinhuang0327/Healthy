@@ -1,0 +1,399 @@
+{
+  "baseline": {
+    "cases": 11,
+    "exact_cases": 10,
+    "exact_case_rate": 0.9091,
+    "expected_candidates": 24,
+    "actual_candidates": 23,
+    "true_positives": 23,
+    "precision": 1.0,
+    "recall": 0.9583,
+    "f1": 0.9787,
+    "field_exact_rate": 0.9583,
+    "measured_on": "2026-12-10",
+    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Update deliberately when parser or corpus changes."
+  },
+  "cases": [
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": null,
+          "unit": "%",
+          "value": "5.8"
+        },
+        {
+          "code": "TOTAL_CHOLESTEROL",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "180"
+        }
+      ],
+      "id": "eng-basic-panel",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.98",
+          "text": "Source: Synthetic Golden Lab"
+        },
+        {
+          "confidence": "0.97",
+          "text": "Report Date: 2026-10-01"
+        },
+        {
+          "confidence": "0.96",
+          "text": "Glucose: 92 mg/dL (65-99)"
+        },
+        {
+          "confidence": "0.95",
+          "text": "Hemoglobin A1c: 5.8 %"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Total Cholesterol: 180 mg/dL"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": null,
+          "unit": "%",
+          "value": "5.8"
+        },
+        {
+          "code": "TOTAL_CHOLESTEROL",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "180"
+        }
+      ],
+      "id": "chi-basic-panel",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.96",
+          "text": "來源: 合成黃金檢驗所"
+        },
+        {
+          "confidence": "0.95",
+          "text": "報告日期: 2026-10-01"
+        },
+        {
+          "confidence": "0.94",
+          "text": "血糖: 92 mg/dL (65-99)"
+        },
+        {
+          "confidence": "0.93",
+          "text": "糖化血紅素: 5.8 %"
+        },
+        {
+          "confidence": "0.92",
+          "text": "總膽固醇: 180 mg/dL"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": null,
+          "unit": "%",
+          "value": "5.8"
+        }
+      ],
+      "id": "chi-spaced-ocr-characters",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.90",
+          "text": "血 糖: 92 mg/dL"
+        },
+        {
+          "confidence": "0.89",
+          "text": "糖 化 血 紅 素: 5.8 %"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "101"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": null,
+          "unit": "%",
+          "value": "6.1"
+        },
+        {
+          "code": "ALT",
+          "reference_range": null,
+          "unit": "U/L",
+          "value": "25"
+        },
+        {
+          "code": "AST",
+          "reference_range": null,
+          "unit": "U/L",
+          "value": "22"
+        },
+        {
+          "code": "LDL",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "110"
+        },
+        {
+          "code": "HDL",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "55"
+        }
+      ],
+      "id": "eng-aliases",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.95",
+          "text": "GLU: 101 mg/dL"
+        },
+        {
+          "confidence": "0.95",
+          "text": "HbA1c: 6.1 %"
+        },
+        {
+          "confidence": "0.94",
+          "text": "GPT: 25 U/L"
+        },
+        {
+          "confidence": "0.94",
+          "text": "GOT: 22 U/L"
+        },
+        {
+          "confidence": "0.93",
+          "text": "LDL: 110 mg/dL"
+        },
+        {
+          "confidence": "0.93",
+          "text": "HDL: 55 mg/dL"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": "3.5-7.2",
+          "unit": "mg/dL",
+          "value": "5.4"
+        },
+        {
+          "code": "TRIGLYCERIDES",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "130"
+        }
+      ],
+      "id": "reference-range-variants",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.95",
+          "text": "Glucose: 92 mg/dL reference: 65-99"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Uric Acid: 5.4 mg/dL (3.5-7.2)"
+        },
+        {
+          "confidence": "0.93",
+          "text": "Triglycerides: 130 mg/dL"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        }
+      ],
+      "id": "low-confidence-and-unknown-rejected",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.97",
+          "text": "Patient Name: Synthetic Person"
+        },
+        {
+          "confidence": "0.96",
+          "text": "Glucose: 92 mg/dL"
+        },
+        {
+          "confidence": "0.40",
+          "text": "Hemoglobin A1c: 5.8 %"
+        },
+        {
+          "confidence": "0.95",
+          "text": "Unknown Marker: 12 mg/dL"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        }
+      ],
+      "id": "confidence-boundary",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.60",
+          "text": "Glucose: 92 mg/dL"
+        },
+        {
+          "confidence": "0.59",
+          "text": "ALT: 25 U/L"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [],
+      "id": "no-candidates",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.90",
+          "text": "Synthetic heading only"
+        },
+        {
+          "confidence": "0.30",
+          "text": "Glucose: 92 mg/dL"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "5.4"
+        }
+      ],
+      "id": "chi-single-space-table",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.92",
+          "text": "血糖 92 mg/dL"
+        },
+        {
+          "confidence": "0.91",
+          "text": "尿酸 5.4 mg/dL"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": null,
+          "unit": "%",
+          "value": "5.8"
+        }
+      ],
+      "id": "eng-single-space-table-known-gap",
+      "known_gap": "Single-space English table rows are not accepted as field lines yet; only the colon row is expected to parse today, so this case intentionally measures recall below 1.0 until the parser learns this layout.",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.92",
+          "text": "Glucose 92 mg/dL"
+        },
+        {
+          "confidence": "0.91",
+          "text": "Hemoglobin A1c: 5.8 %"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        }
+      ],
+      "id": "fullwidth-nfkc",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.90",
+          "text": "Ｇｌｕｃｏｓｅ：９２ ｍｇ／ｄＬ"
+        }
+      ],
+      "provenance": "synthetic"
+    }
+  ],
+  "description": "Synthetic OCR golden corpus. Every case is invented test data; never add real health reports or identifiable data. Lines simulate OCR output text plus per-line confidence, and expected lists the candidate observations the parser should produce.",
+  "schema_version": 1
+}

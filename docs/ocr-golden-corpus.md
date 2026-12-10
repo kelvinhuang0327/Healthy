@@ -1,0 +1,61 @@
+# OCR golden corpus 與現況量測
+
+## 目的
+
+為報告 OCR 候選解析建立可重複量測的基礎：固定一組 golden 樣本，
+每次 parser 變更都能量測 precision / recall / F1 是否退步，而不是只靠
+個別案例測試猜測整體品質。
+
+## 樣本政策（重要）
+
+- Corpus 位於 `tests/fixtures/ocr_golden_corpus.json`，**只放合成
+  （synthetic）或經匿名化審核的樣本，禁止放入真實健康報告或任何可識別
+  個人的資料**。
+- 每個 case 必須標註 `provenance`（`synthetic` 或 `anonymized`）；
+  量測 script 會拒絕其他來源，並拒絕含 email 或 9 位以上連續數字
+  （電話／病歷號形狀）的行，作為誤提交的護欄。
+- 目前 11 個 case 全為合成資料，涵蓋英文（eng）與繁體中文（chi_tra）、
+  alias、參考範圍、低信心與未知標籤拒絕、信心門檻邊界、中文單空格
+  表格、全形字元（NFKC）等版式。
+
+## 量測方式
+
+```bash
+uv run python scripts/measure_ocr_golden_corpus.py --check-baseline
+uv run python scripts/measure_ocr_golden_corpus.py --format json
+```
+
+每個 case 以模擬 OCR 輸出（文字行＋每行信心）餵入
+`parse_extracted_text`（OCR provenance），與 `expected` 候選比對：
+
+- **precision / recall / F1**：以（code, value）配對的候選為 true positive。
+- **field_exact_rate**：true positive 中 unit 與 reference_range 也完全
+  一致的比例（分母為 expected 候選數）。
+- **exact_case_rate**：實際候選清單與 expected 完全一致的 case 比例。
+
+注意：這是 **parser 層級**量測（模擬 OCR 文字），不是端到端 Tesseract
+辨識準確率；真實影像 OCR 仍由既有合成 PDF／影像測試覆蓋。
+
+## 現況 baseline（2026-12-10 量測）
+
+| 指標 | 數值 |
+|---|---|
+| Cases | 11（exact 10，exact_case_rate 0.9091） |
+| Expected / actual candidates | 24 / 23 |
+| Precision | 1.0000 |
+| Recall | 0.9583 |
+| F1 | 0.9787 |
+| Field exact rate | 0.9583 |
+
+唯一非 exact case 是 `eng-single-space-table-known-gap`：英文單空格表格列
+（`Glucose 92 mg/dL`）目前不被接受為欄位行（中文單空格表格已被接受），
+因此 recall 不是 1.0。此缺口刻意保留在 corpus 中如實量測；未來 parser
+支援此版式時，應同步更新 corpus 內的 `baseline`。
+
+## 變更規則
+
+- Parser 或 corpus 變更後執行 `--check-baseline`；指標有任何變化
+  （含改善）都會失敗，必須在同一 PR 內刻意更新 `baseline` 並說明原因。
+- 新增 case 時優先補版式／語言覆蓋缺口，並維持合成資料政策。
+- 相關測試：`tests/api/test_ocr_golden_corpus.py`（baseline 一致性、
+  合成資料護欄、known gap 可見性）。

@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
-from conftest import ORIGIN, csrf_headers, register
+from conftest import ORIGIN, DMLStatementObserver, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.domain.report_intakes import MAX_UPLOAD_BYTES, ExtractedPDF
 from healthy.infrastructure.database import Database
@@ -93,6 +93,48 @@ def _upload_pdf(
         headers=csrf_headers(client),
         files={"file": (filename, _pdf_bytes(lines), "application/pdf")},
     )
+
+
+def test_report_intake_gets_emit_no_dml_for_success_and_not_found(
+    client: TestClient,
+    dml_observer: DMLStatementObserver,
+) -> None:
+    assert register(client).status_code == 201
+    person_id = _person_id(client)
+    upload = _upload_pdf(
+        client,
+        person_id,
+        ["Source: Synthetic Lab", "Report Date: 2026-09-01", "Glucose: 92 mg/dL"],
+    )
+    assert upload.status_code == 201
+    intake_id = upload.json()["id"]
+
+    other = TestClient(client.app, base_url=ORIGIN)
+    assert register(other, email="report-intake-readonly-other@example.com").status_code == 201
+    anonymous = TestClient(client.app, base_url=ORIGIN)
+    missing_person_id = "00000000-0000-0000-0000-000000000000"
+    missing_intake_id = "00000000-0000-0000-0000-000000000000"
+
+    with dml_observer.capture() as statements:
+        first_list = client.get(f"/v1/persons/{person_id}/report-intakes")
+        repeated_list = client.get(f"/v1/persons/{person_id}/report-intakes")
+        first_detail = client.get(f"/v1/persons/{person_id}/report-intakes/{intake_id}")
+        repeated_detail = client.get(f"/v1/persons/{person_id}/report-intakes/{intake_id}")
+        missing_list = client.get(f"/v1/persons/{missing_person_id}/report-intakes")
+        missing_detail = client.get(f"/v1/persons/{person_id}/report-intakes/{missing_intake_id}")
+        foreign_list = other.get(f"/v1/persons/{person_id}/report-intakes")
+        foreign_detail = other.get(f"/v1/persons/{person_id}/report-intakes/{intake_id}")
+        unauthenticated_list = anonymous.get(f"/v1/persons/{person_id}/report-intakes")
+        unauthenticated_detail = anonymous.get(
+            f"/v1/persons/{person_id}/report-intakes/{intake_id}"
+        )
+
+    assert first_list.status_code == repeated_list.status_code == 200
+    assert first_detail.status_code == repeated_detail.status_code == 200
+    assert missing_list.status_code == missing_detail.status_code == 404
+    assert foreign_list.status_code == foreign_detail.status_code == 404
+    assert unauthenticated_list.status_code == unauthenticated_detail.status_code == 401
+    assert statements == []
 
 
 def test_chinese_candidates_remain_reviewable_and_keep_source_on_confirmation(

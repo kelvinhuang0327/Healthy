@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from html.parser import HTMLParser
 
-from conftest import DATABASE_URL, csrf_headers, register
+from conftest import DATABASE_URL, DMLStatementObserver, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.infrastructure.database import Database
 from healthy.infrastructure.models import (
@@ -231,3 +231,27 @@ def test_summary_declares_and_applies_recent_item_limits(client: TestClient) -> 
     for i in range(5):
         assert f"SYNTHETIC-SYMPTOM-{i}" in response.text
     assert "SYNTHETIC-SYMPTOM-5" not in response.text
+
+
+def test_summary_export_gets_emit_no_dml_for_success_and_not_found(
+    client: TestClient,
+    dml_observer: DMLStatementObserver,
+) -> None:
+    assert register(client).status_code == 201
+    person_id = _person_id(client)
+    other = TestClient(client.app, base_url="http://127.0.0.1:3000")
+    assert register(other, email="summary-export-readonly-other@example.com").status_code == 201
+    anonymous = TestClient(client.app, base_url="http://127.0.0.1:3000")
+    missing_person_id = str(uuid.uuid4())
+
+    with dml_observer.capture() as statements:
+        first = export(client, person_id)
+        repeated = export(client, person_id)
+        missing = export(client, missing_person_id)
+        foreign = export(other, person_id)
+        unauthenticated = export(anonymous, person_id)
+
+    assert first.status_code == repeated.status_code == 200
+    assert missing.status_code == foreign.status_code == 404
+    assert unauthenticated.status_code == 401
+    assert statements == []

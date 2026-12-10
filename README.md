@@ -70,13 +70,19 @@ make local     # 準備本機資料庫並啟動 API 與 Web
 
 ```bash
 make backup
+make inspect-backup BACKUP=/path/to/healthy-backup.sqlite3
 make restore BACKUP=/path/to/healthy-backup.sqlite3
 ```
 
 - `make backup` 在備份目錄建立新的、不覆寫既有檔案的 SQLite 備份。
   **備份未加密**，請存放在私人位置（程式執行時也會印出此提醒）。
+- `make inspect-backup` 以唯讀方式檢查備份檔的加密與權限狀態：
+  plain SQLite 會明確顯示未加密；非 plain SQLite 只會顯示無法確認
+  （可能是加密、損壞或非 Healthy 備份），不會誤報為已加密。權限
+  開放給其他使用者、或檔案非 plain SQLite 時，指令以非零狀態結束。
 - `make restore` 會先驗證備份檔，並要求在終端機輸入確認字串才會
-  取代現有資料庫；取代前會先保存一份 pre-restore safety copy。
+  取代現有資料庫；取代前會先保存一份 pre-restore safety copy，
+  該 safety copy 同樣未加密，確認提示與完成訊息都會揭露。
 
 ## 測試與驗證
 

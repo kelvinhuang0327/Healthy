@@ -16,6 +16,7 @@ from healthy.local_data import (
     _restore_prompt,
     create_backup,
     database_operation_lock,
+    inspect_backup,
     restore_database,
     sqlite_database_path,
 )
@@ -150,6 +151,7 @@ def test_backup_collision_does_not_overwrite_existing_file(
 def test_restore_prompt_requires_exact_database_confirmation(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     plan = RestorePlan(
         source=tmp_path / "backup.sqlite3",
@@ -158,8 +160,71 @@ def test_restore_prompt_requires_exact_database_confirmation(
     )
     monkeypatch.setattr("builtins.input", lambda _prompt: "RESTORE healthy.db")
     assert _restore_prompt(plan)
+    output = capsys.readouterr().out
+    assert "backup is unencrypted" in output
+    assert "safety copy is also unencrypted" in output
     monkeypatch.setattr("builtins.input", lambda _prompt: "RESTORE")
     assert not _restore_prompt(plan)
+
+
+def test_inspect_backup_reports_unencrypted_private_plain_sqlite(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    database = tmp_path / "healthy.db"
+    _create_healthy_database(database, "synthetic source")
+    backup = create_backup(_database_url(database), tmp_path / "private-backups")
+
+    inspection = inspect_backup(backup)
+
+    assert inspection.path == backup.resolve()
+    assert inspection.is_plain_sqlite
+    assert inspection.permissions_private
+    assert local_data_main(["inspect-backup", "--file", str(backup)]) == 0
+    output = capsys.readouterr().out
+    assert "Encryption: unencrypted (plain SQLite)." in output
+    assert "Permissions: private" in output
+
+
+def test_inspect_backup_flags_permissions_open_to_other_users(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    database = tmp_path / "healthy.db"
+    _create_healthy_database(database, "synthetic source")
+    backup = create_backup(_database_url(database), tmp_path / "private-backups")
+    backup.chmod(0o644)
+
+    assert not inspect_backup(backup).permissions_private
+    assert local_data_main(["inspect-backup", "--file", str(backup)]) == 2
+    assert "permissions allow other users" in capsys.readouterr().out
+
+
+def test_inspect_backup_does_not_claim_non_sqlite_file_is_encrypted(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    candidate = tmp_path / "unknown.sqlite3"
+    candidate.write_bytes(b"synthetic non-sqlite content")
+    candidate.chmod(0o600)
+
+    assert not inspect_backup(candidate).is_plain_sqlite
+    assert local_data_main(["inspect-backup", "--file", str(candidate)]) == 2
+    output = capsys.readouterr().out
+    assert "not plain SQLite" in output
+    assert "Encryption: unencrypted" not in output
+
+
+def test_inspect_backup_rejects_missing_and_symlink_files(tmp_path: Path) -> None:
+    target = tmp_path / "backup.sqlite3"
+    target.write_bytes(b"SQLite format 3\x00synthetic")
+    link = tmp_path / "link.sqlite3"
+    link.symlink_to(target)
+
+    with pytest.raises(LocalDataError):
+        inspect_backup(tmp_path / "missing.sqlite3")
+    with pytest.raises(LocalDataError):
+        inspect_backup(link)
 
 
 def test_cancelled_restore_does_not_change_database_or_create_safety_copy(

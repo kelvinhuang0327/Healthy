@@ -212,6 +212,36 @@ def test_restore_keeps_pre_restore_copy_and_uses_validated_backup(tmp_path: Path
     assert _marker(result.safety_backup) == "current synthetic data"
 
 
+def test_backup_restore_round_trip_drill(tmp_path: Path) -> None:
+    """Restore drill: a backup produced by create_backup restores the data
+    as of backup time, even after the live database changes."""
+    database = tmp_path / "healthy.db"
+    backup_directory = tmp_path / "private-backups"
+    _create_healthy_database(database, "data at backup time")
+
+    backup = create_backup(_database_url(database), backup_directory)
+
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "UPDATE synthetic_probe SET value = ?", ("changed after backup",)
+        )
+    assert _marker(database) == "changed after backup"
+
+    result = restore_database(
+        _database_url(database),
+        backup,
+        backup_directory,
+        confirm=lambda _plan: True,
+    )
+
+    assert _marker(database) == "data at backup time"
+    assert result.safety_backup is not None
+    assert _marker(result.safety_backup) == "changed after backup"
+    with sqlite3.connect(database) as connection:
+        assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
 def test_invalid_restore_file_leaves_database_untouched(tmp_path: Path) -> None:
     database = tmp_path / "healthy.db"
     invalid_backup = tmp_path / "not-a-database.sqlite3"

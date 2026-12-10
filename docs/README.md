@@ -19,6 +19,11 @@
 Record）目錄或編號制度；若決策數量增加，建議在 `docs/architecture/`
 下以日期或序號命名新文件，並回來更新本索引。
 
+## OCR 量測
+
+- [ocr-golden-corpus.md](ocr-golden-corpus.md)：合成 OCR golden corpus
+  的樣本政策、量測方式與現況 baseline（precision / recall / F1）。
+
 ## API contract
 
 - [../contracts/openapi/healthy-v1.yaml](../contracts/openapi/healthy-v1.yaml)：

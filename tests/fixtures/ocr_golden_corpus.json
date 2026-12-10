@@ -1,17 +1,17 @@
 {
   "baseline": {
-    "cases": 11,
-    "exact_cases": 10,
-    "exact_case_rate": 0.9091,
-    "expected_candidates": 24,
-    "actual_candidates": 23,
-    "true_positives": 23,
-    "precision": 1.0,
-    "recall": 0.9583,
-    "f1": 0.9787,
-    "field_exact_rate": 0.9583,
+    "actual_candidates": 30,
+    "cases": 13,
+    "exact_case_rate": 1.0,
+    "exact_cases": 13,
+    "expected_candidates": 30,
+    "f1": 1.0,
+    "field_exact_rate": 1.0,
     "measured_on": "2026-12-10",
-    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Update deliberately when parser or corpus changes."
+    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 5: English single-space table rows for exact known labels are now accepted and the corpus grew from 11 to 13 synthetic cases. Update deliberately when parser or corpus changes.",
+    "precision": 1.0,
+    "recall": 1.0,
+    "true_positives": 30
   },
   "cases": [
     {
@@ -359,8 +359,7 @@
           "value": "5.8"
         }
       ],
-      "id": "eng-single-space-table-known-gap",
-      "known_gap": "Single-space English table rows are not accepted as field lines yet; only the colon row is expected to parse today, so this case intentionally measures recall below 1.0 until the parser learns this layout.",
+      "id": "eng-single-space-table",
       "language": "eng",
       "lines": [
         {
@@ -369,7 +368,7 @@
         },
         {
           "confidence": "0.91",
-          "text": "Hemoglobin A1c: 5.8 %"
+          "text": "Hemoglobin A1c 5.8 %"
         }
       ],
       "provenance": "synthetic"
@@ -389,6 +388,92 @@
         {
           "confidence": "0.90",
           "text": "Ｇｌｕｃｏｓｅ：９２ ｍｇ／ｄＬ"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "95"
+        },
+        {
+          "code": "TOTAL_CHOLESTEROL",
+          "reference_range": "125-200",
+          "unit": "mg/dL",
+          "value": "180"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "5.4"
+        },
+        {
+          "code": "ALT",
+          "reference_range": null,
+          "unit": "U/L",
+          "value": "25"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": null,
+          "unit": "%",
+          "value": "6.1"
+        }
+      ],
+      "id": "eng-single-space-table-aliases-and-ranges",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.95",
+          "text": "Fasting Blood Glucose 95 mg/dL"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Total Cholesterol 180 mg/dL (125-200)"
+        },
+        {
+          "confidence": "0.93",
+          "text": "Uric Acid 5.4 mg/dL"
+        },
+        {
+          "confidence": "0.92",
+          "text": "ALT 25 U/L"
+        },
+        {
+          "confidence": "0.91",
+          "text": "HbA1c 6.1 %"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "ALT",
+          "reference_range": null,
+          "unit": "U/L",
+          "value": "25"
+        }
+      ],
+      "id": "eng-single-space-unknown-and-narrative-rejected",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.95",
+          "text": "Unknown Marker 12 mg/dL"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Glucose monitoring 92 mg/dL"
+        },
+        {
+          "confidence": "0.93",
+          "text": "ALT: 25 U/L"
         }
       ],
       "provenance": "synthetic"

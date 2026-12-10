@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v7"
+PARSER_VERSION = "report-intake-parser-v8"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -239,12 +239,19 @@ _ALIASES = {
     "hemoglobin": "HEMOGLOBIN",
     "血紅素": "HEMOGLOBIN",
 }
-# A single-space table separator is accepted only for an exact known Chinese label
-# followed by a numeric result. General labels retain the existing stricter separators.
-_CHINESE_FIELD_LINE_RE = re.compile(
+# A single-space table separator is accepted only for an exact known label
+# (Chinese or English alias) followed by a numeric result, so narrative lines
+# and unknown labels are not turned into candidates. General labels retain the
+# existing stricter separators. Longest aliases first so multi-word labels such
+# as "hemoglobin a1c" win over their prefixes ("hemoglobin").
+_KNOWN_LABEL_FIELD_LINE_RE = re.compile(
     r"^\s*(?P<label>"
-    + "|".join(re.escape(alias) for alias in _ALIASES if re.search(r"[\u3400-\u9fff]", alias))
-    + r")\s+(?P<value>[-+]?\d.*)\s*$"
+    + "|".join(
+        r"\s+".join(re.escape(word) for word in alias.split())
+        for alias in sorted(_ALIASES, key=len, reverse=True)
+    )
+    + r")\s+(?P<value>[-+]?\d.*)\s*$",
+    re.IGNORECASE,
 )
 _IGNORED_LABELS = {
     "accession",
@@ -388,7 +395,10 @@ def parse_extracted_text(
 
     observations: list[CandidateObservation] = []
     for line_index, line in enumerate(lines):
-        field_match = _FIELD_LINE_RE.match(line) or _CHINESE_FIELD_LINE_RE.match(line)
+        # Exact known labels first: a single-space row whose value contains a
+        # colon (e.g. "Glucose 92 reference: 65-99") must not be re-read by the
+        # general field pattern as a longer invented label.
+        field_match = _KNOWN_LABEL_FIELD_LINE_RE.match(line) or _FIELD_LINE_RE.match(line)
         if field_match is None:
             continue
         label = re.sub(r"\s+", " ", field_match.group("label")).strip()

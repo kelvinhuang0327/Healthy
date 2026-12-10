@@ -222,9 +222,7 @@ def test_backup_restore_round_trip_drill(tmp_path: Path) -> None:
     backup = create_backup(_database_url(database), backup_directory)
 
     with sqlite3.connect(database) as connection:
-        connection.execute(
-            "UPDATE synthetic_probe SET value = ?", ("changed after backup",)
-        )
+        connection.execute("UPDATE synthetic_probe SET value = ?", ("changed after backup",))
     assert _marker(database) == "changed after backup"
 
     result = restore_database(

@@ -27,6 +27,8 @@ from healthy.infrastructure.database import Base
 ROOT = Path(__file__).resolve().parents[3]
 ALEMBIC_CONFIG = ROOT / "migrations" / "alembic.ini"
 BACKUP_DIR_ENV = "HEALTHY_BACKUP_DIR"
+SQLITE_FILE_HEADER = b"SQLite format 3\x00"
+UNENCRYPTED_BACKUP_NOTICE = "The SQLite backup is unencrypted; keep it in a private location."
 
 
 class LocalDataError(RuntimeError):
@@ -48,6 +50,13 @@ class RestorePlan:
 class RestoreResult:
     target: Path
     safety_backup: Path | None
+
+
+@dataclass(frozen=True, slots=True)
+class BackupInspection:
+    path: Path
+    is_plain_sqlite: bool
+    permissions_private: bool
 
 
 def sqlite_database_path(database_url: str) -> Path:
@@ -298,6 +307,27 @@ def _restore_source_path(path: Path) -> Path:
     return candidate.resolve()
 
 
+def inspect_backup(backup_file: Path) -> BackupInspection:
+    """Read-only check of a backup's encryption and permission status.
+
+    A plain SQLite header proves the file is unencrypted. Its absence only
+    proves the file is not plain SQLite (it may be encrypted, corrupt, or
+    not a Healthy backup at all), so it is never reported as "encrypted".
+    """
+    source = _restore_source_path(backup_file)
+    try:
+        with source.open("rb") as handle:
+            header = handle.read(len(SQLITE_FILE_HEADER))
+        mode = stat.S_IMODE(source.stat().st_mode)
+    except OSError as error:
+        raise LocalDataError(f"Backup file cannot be read: {source}.") from error
+    return BackupInspection(
+        path=source,
+        is_plain_sqlite=header == SQLITE_FILE_HEADER,
+        permissions_private=not mode & 0o077,
+    )
+
+
 def _migration_url(path: Path) -> str:
     return URL.create("sqlite+pysqlite", database=str(path)).render_as_string(hide_password=False)
 
@@ -452,10 +482,12 @@ def _restore_prompt(plan: RestorePlan) -> bool:
     print("Healthy restore will replace the local database after validating this backup.")
     print(f"Backup file: {plan.source}")
     print(f"Database to replace: {plan.target}")
+    print(f"Warning: {UNENCRYPTED_BACKUP_NOTICE}")
     if plan.safety_backup is None:
         print("The database does not exist yet; there is no current database to snapshot.")
     else:
         print(f"A private pre-restore safety copy will be saved at: {plan.safety_backup}")
+        print("The pre-restore safety copy is also unencrypted.")
     expected = f"RESTORE {plan.target.name}"
     try:
         response = input(f"Type `{expected}` to continue: ").strip()
@@ -481,6 +513,13 @@ def main(argv: list[str] | None = None) -> int:
         "--directory", required=True, type=Path, help="private local Healthy data directory"
     )
     subcommands.add_parser("backup", help="create a new, non-overwriting local backup")
+    inspect_parser = subcommands.add_parser(
+        "inspect-backup",
+        help="read-only check of a backup's encryption and permission status",
+    )
+    inspect_parser.add_argument(
+        "--file", required=True, type=Path, help="Healthy SQLite backup file"
+    )
     restore_parser = subcommands.add_parser(
         "restore",
         help="validate and restore a backup after an explicit terminal confirmation",
@@ -496,12 +535,29 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Healthy local data directory ready: {data_directory}")
             return 0
 
+        if args.operation == "inspect-backup":
+            inspection = inspect_backup(args.file)
+            print(f"Backup file: {inspection.path}")
+            if inspection.is_plain_sqlite:
+                print("Encryption: unencrypted (plain SQLite).")
+                print(UNENCRYPTED_BACKUP_NOTICE)
+            else:
+                print(
+                    "Encryption: not plain SQLite; the file may be encrypted, "
+                    "corrupt, or not a Healthy backup, and cannot be restored as-is."
+                )
+            if inspection.permissions_private:
+                print("Permissions: private (not accessible by other users).")
+            else:
+                print("Warning: permissions allow other users to access this backup file.")
+            return 0 if inspection.is_plain_sqlite and inspection.permissions_private else 2
+
         database_url = os.getenv("HEALTHY_DATABASE_URL", "")
         backup_directory = _backup_directory_from_environment()
         if args.operation == "backup":
             backup_path = create_backup(database_url, backup_directory)
             print(f"Healthy backup created: {backup_path}")
-            print("The SQLite backup is unencrypted; keep it in a private location.")
+            print(UNENCRYPTED_BACKUP_NOTICE)
             return 0
 
         restore_result = restore_database(
@@ -527,6 +583,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Healthy database restored: {restore_result.target}")
     if restore_result.safety_backup is not None:
         print(f"Pre-restore safety copy: {restore_result.safety_backup}")
+        print("The pre-restore safety copy is unencrypted; keep it in a private location.")
     return 0
 
 

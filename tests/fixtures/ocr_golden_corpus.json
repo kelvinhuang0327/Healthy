@@ -1,17 +1,17 @@
 {
   "baseline": {
-    "actual_candidates": 70,
-    "cases": 25,
+    "actual_candidates": 78,
+    "cases": 27,
     "exact_case_rate": 1.0,
-    "exact_cases": 25,
-    "expected_candidates": 70,
+    "exact_cases": 27,
+    "expected_candidates": 78,
     "f1": 1.0,
     "field_exact_rate": 1.0,
     "measured_on": "2026-12-11",
-    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 10: corpus grew from 23 to 25 synthetic cases covering partially spaced units (m Eq/L, m mol/L, m IU/L, m mol / L), Chinese rows, and narrative/unknown rejection guards. Probing showed partially spaced units were truncated (m Eq/L -> m, m mol/L -> m), so the parser now collapses a single-letter unit prefix only when the following bounded segment is immediately followed by a slash denominator (parser v12). Update deliberately when parser or corpus changes.",
+    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 11: corpus grew from 25 to 27 synthetic cases covering partially spaced units whose first segment is not a single letter (mm ol/L, mE q/L, mm ol / L), Chinese rows, and narrative/unknown rejection guards. Probing showed such units were truncated (mm ol/L -> mm, mE q/L -> mE), so the parser now collapses a bounded two-segment unit only when the second segment is immediately followed by a slash denominator (parser v13); units without a denominator (k Pa) remain uncovered. Update deliberately when parser or corpus changes.",
     "precision": 1.0,
     "recall": 1.0,
-    "true_positives": 70
+    "true_positives": 78
   },
   "cases": [
     {
@@ -1014,6 +1014,112 @@
         {
           "confidence": "0.90",
           "text": "Glucose monitoring 5.1 m Eq/L"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mmol/L",
+          "value": "5.1"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mEq/L",
+          "value": "5.1"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": "0.2-0.4",
+          "unit": "mmol/L",
+          "value": "0.35"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mmol/L",
+          "value": "5.1"
+        }
+      ],
+      "id": "partially-spaced-unit-non-single-prefix",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.95",
+          "text": "Glucose: 5.1 mm ol/L"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Glucose: 5.1 mE q/L"
+        },
+        {
+          "confidence": "0.93",
+          "text": "Uric Acid: 0.35 mm ol/L [0.2-0.4]"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Glucose: 5.1 mm ol / L"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "3.9-5.5",
+          "unit": "mmol/L",
+          "value": "5.1"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": "0.2-0.4",
+          "unit": "mmol/L",
+          "value": "0.35"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mmol/L",
+          "value": "5.1"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mm",
+          "value": "92"
+        }
+      ],
+      "id": "chi-partially-spaced-unit-non-single-and-rejections",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.94",
+          "text": "血糖：5.1 mm ol/L 【3.9-5.5】"
+        },
+        {
+          "confidence": "0.93",
+          "text": "尿酸 0.35 mm ol / L [0.2-0.4]"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Glucose: 5.1 mm ol/L high"
+        },
+        {
+          "confidence": "0.91",
+          "text": "Glucose: 92 mm high"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Unknown Marker 12 mm ol/L [1-20]"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Glucose monitoring 5.1 mm ol/L"
         }
       ],
       "provenance": "synthetic"

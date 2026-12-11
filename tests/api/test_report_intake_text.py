@@ -107,6 +107,36 @@ def test_single_space_unknown_or_narrative_lines_are_not_candidates() -> None:
     assert [item.code for item in parsed.observations] == ["ALT"]
 
 
+def test_bracket_reference_ranges_and_spaced_unit_slashes() -> None:
+    parsed = parse_extracted_text(
+        text=(
+            "Glucose: 92 mg / dL [65-99]\n"
+            "Uric Acid: 5.4 mg/dL [ 3.5 - 7.2 ]\n"
+            "HbA1c: 5.8 % [ < 6.5 ]\n"
+            "ALT: 25 U / L\n"
+            "LDL: 110 mg/ dL\n"
+            "血糖：92 mg / dL ［65-99］\n"
+            "Glucose: 92 mg/dL [H]"
+        ),
+        filename="synthetic.pdf",
+        extraction_method="digital_pdf",
+        page_count=1,
+    )
+    assert [
+        (item.code, item.value_numeric, item.unit, item.reference_range)
+        for item in parsed.observations
+    ] == [
+        ("GLUCOSE", Decimal("92"), "mg/dL", "65-99"),
+        ("URIC_ACID", Decimal("5.4"), "mg/dL", "3.5-7.2"),
+        ("HEMOGLOBIN_A1C", Decimal("5.8"), "%", "<6.5"),
+        ("ALT", Decimal("25"), "U/L", None),
+        ("LDL", Decimal("110"), "mg/dL", None),
+        ("GLUCOSE", Decimal("92"), "mg/dL", "65-99"),
+        # A bracketed flag is not a reference range.
+        ("GLUCOSE", Decimal("92"), "mg/dL", None),
+    ]
+
+
 def test_unknown_chinese_or_mixed_labels_are_not_stripped_into_lab_codes() -> None:
     parsed = parse_extracted_text(
         text=(

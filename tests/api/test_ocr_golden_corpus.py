@@ -76,3 +76,14 @@ def test_golden_corpus_mixed_fullwidth_boundary_cases_are_exact() -> None:
     assert by_id["mixed-fullwidth-chi-eng-panel"]["exact_case"]
     assert by_id["fullwidth-single-space-and-compact-unit"]["exact_case"]
     assert by_id["chi-aliases-and-reference-label"]["exact_case"]
+
+
+def test_golden_corpus_bracket_reference_and_spaced_unit_cases_are_exact() -> None:
+    corpus = measure_module.load_corpus()
+    result = measure_module.measure(corpus)
+    by_id = {case["id"]: case for case in result["per_case"]}
+    # Phase 7 boundary coverage: square-bracket reference ranges, spaced
+    # unit slashes, and Chinese/fullwidth-bracket rows with rejection guards.
+    assert by_id["bracket-reference-ranges"]["exact_case"]
+    assert by_id["spaced-unit-slash"]["exact_case"]
+    assert by_id["chi-bracket-and-spaced-unit-rejections"]["exact_case"]

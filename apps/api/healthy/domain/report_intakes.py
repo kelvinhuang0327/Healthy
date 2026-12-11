@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v18"
+PARSER_VERSION = "report-intake-parser-v19"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -305,6 +305,11 @@ def _clean_reference(value: str) -> str | None:
     cleaned = re.sub(r"^([<>]=?)\s+", r"\1", cleaned)
     cleaned = re.sub(r"(?<=\d)\s*-\s*(?=[<>]?\d)", "-", cleaned)
     cleaned = re.sub(r"(?<=\d)\s*[~〜]\s*(?=[<>]?-?\d)", "-", cleaned)
+    # The Chinese range separator "至" ("65至99", spaced "65 至 99", common
+    # in Chinese reports) is the same separator and follows the same rule;
+    # a lone leading/trailing "至" ("[至99]", "[65至high]") stays rejected
+    # by the shape check below.
+    cleaned = re.sub(r"(?<=\d)\s*至\s*(?=[<>]?-?\d)", "-", cleaned)
     # Dash-variant range separators (en dash "65–99", em dash "65—99",
     # minus sign "65−99", none of which NFKC folds) canonicalise to the
     # hyphen form; the en dash previously survived as a distinct string

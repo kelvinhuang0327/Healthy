@@ -188,3 +188,15 @@ def test_golden_corpus_wave_dash_reference_cases_are_exact() -> None:
     # lone-wave-dash/unknown/narrative rejection guards.
     assert by_id["wave-dash-reference-ranges"]["exact_case"]
     assert by_id["chi-wave-dash-and-rejections"]["exact_case"]
+
+
+def test_golden_corpus_zhi_reference_cases_are_exact() -> None:
+    corpus = measure_module.load_corpus()
+    result = measure_module.measure(corpus)
+    by_id = {case["id"]: case for case in result["per_case"]}
+    # Phase 17 boundary coverage: Chinese zhi reference-range
+    # separators (compact, spaced, labelled and bracketed forms)
+    # canonicalised to the hyphen form, Chinese rows, and
+    # lone-zhi/unknown/narrative rejection guards.
+    assert by_id["zhi-reference-ranges"]["exact_case"]
+    assert by_id["chi-zhi-and-rejections"]["exact_case"]

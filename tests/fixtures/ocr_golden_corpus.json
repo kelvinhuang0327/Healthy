@@ -1,17 +1,17 @@
 {
   "baseline": {
-    "actual_candidates": 94,
-    "cases": 31,
+    "actual_candidates": 102,
+    "cases": 33,
     "exact_case_rate": 1.0,
-    "exact_cases": 31,
-    "expected_candidates": 94,
+    "exact_cases": 33,
+    "expected_candidates": 102,
     "f1": 1.0,
     "field_exact_rate": 1.0,
     "measured_on": "2026-12-11",
-    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 13: corpus grew from 29 to 31 synthetic cases covering tilde reference-range separators (65~99, fullwidth 65～99, spaced and labelled forms), Chinese rows, and lone-tilde/unknown/narrative rejection guards. Probing showed tilde ranges were dropped entirely (reference_range None), so the parser now accepts a tilde only between two numeric bounds and canonicalises it to the hyphen form (parser v15); a lone leading/trailing tilde ([~99], [65~]) remains rejected. Update deliberately when parser or corpus changes.",
+    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 14: corpus grew from 31 to 33 synthetic cases covering single-glyph inequality reference bounds (≤6.0, ≥65, CJK ≦/≧, spaced and labelled forms), Chinese rows, and lone-glyph/unknown/narrative rejection guards. Probing showed such bounds were dropped entirely (reference_range None, NFKC does not fold these glyphs), so the parser now canonicalises them to the ASCII <=/>= form (parser v16); a lone glyph with no numeric bound ([≤], [≤high]) remains rejected. Update deliberately when parser or corpus changes.",
     "precision": 1.0,
     "recall": 1.0,
-    "true_positives": 94
+    "true_positives": 102
   },
   "cases": [
     {
@@ -1332,6 +1332,112 @@
         {
           "confidence": "0.90",
           "text": "Glucose monitoring 92 mg/dL [65~99]"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": "<=6.0",
+          "unit": "%",
+          "value": "5.6"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": ">=65",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": "<=7.0",
+          "unit": "mg/dL",
+          "value": "5.5"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "<=99",
+          "unit": "mg/dL",
+          "value": "92"
+        }
+      ],
+      "id": "inequality-symbol-reference-ranges",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.95",
+          "text": "Hemoglobin A1C: 5.6 % (≤6.0)"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Glucose: 92 mg/dL [≥65]"
+        },
+        {
+          "confidence": "0.93",
+          "text": "Uric Acid: 5.5 mg/dL reference: ≦7.0"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Glucose: 92 mg/dL reference: ≤ 99"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "<=99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": "<=6.0",
+          "unit": "%",
+          "value": "5.6"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        }
+      ],
+      "id": "chi-inequality-symbol-and-rejections",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.94",
+          "text": "血糖：92 mg/dL 【≤99】"
+        },
+        {
+          "confidence": "0.93",
+          "text": "糖化血色素：5.6 % 參考範圍：≦6.0"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Glucose: 92 mg/dL [≤]"
+        },
+        {
+          "confidence": "0.91",
+          "text": "Glucose: 92 mg/dL [≤high]"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Unknown Marker 12 mg/dL [≤20]"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Glucose monitoring 92 mg/dL [≤99]"
         }
       ],
       "provenance": "synthetic"

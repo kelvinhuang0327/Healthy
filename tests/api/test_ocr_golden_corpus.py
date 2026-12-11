@@ -212,3 +212,14 @@ def test_golden_corpus_dao_reference_cases_are_exact() -> None:
     # lone-dao/unknown/narrative rejection guards.
     assert by_id["dao-reference-ranges"]["exact_case"]
     assert by_id["chi-dao-and-rejections"]["exact_case"]
+
+
+def test_golden_corpus_tortoise_shell_bracket_cases_are_exact() -> None:
+    corpus = measure_module.load_corpus()
+    result = measure_module.measure(corpus)
+    by_id = {case["id"]: case for case in result["per_case"]}
+    # Phase 19 boundary coverage: tortoise-shell bracket (U+3014/U+3015)
+    # reference ranges (compact, spaced, inequality and labelled forms),
+    # Chinese rows, and flag/unknown/narrative rejection guards.
+    assert by_id["tortoise-shell-bracket-reference-ranges"]["exact_case"]
+    assert by_id["chi-tortoise-shell-and-rejections"]["exact_case"]

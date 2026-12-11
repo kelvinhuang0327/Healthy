@@ -1,17 +1,17 @@
 {
   "baseline": {
-    "actual_candidates": 134,
-    "cases": 41,
+    "actual_candidates": 142,
+    "cases": 43,
     "exact_case_rate": 1.0,
-    "exact_cases": 41,
-    "expected_candidates": 134,
+    "exact_cases": 43,
+    "expected_candidates": 142,
     "f1": 1.0,
     "field_exact_rate": 1.0,
     "measured_on": "2026-12-11",
-    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 18: corpus grew from 39 to 41 synthetic cases covering Chinese dao reference-range separators (65到99, spaced 65 到 99, labelled/parenthesised/black-bracket forms), Chinese rows, and lone-dao/unknown/narrative rejection guards. Probing showed dao ranges were dropped entirely (reference_range None in bracketed, black-bracket and labelled forms), so the parser now canonicalises a dao between numeric bounds to the hyphen form, same as zhi (parser v20); a lone leading/trailing dao ([到99], [65到high]) remains rejected. Update deliberately when parser or corpus changes.",
+    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 19: corpus grew from 41 to 43 synthetic cases covering tortoise-shell bracket (U+3014/U+3015) reference ranges (compact, spaced, inequality and labelled forms), Chinese rows, and flag/unknown/narrative rejection guards. Probing showed tortoise-shell-bracketed ranges were dropped entirely (reference_range None; NFKC does not fold U+3014/U+3015, unlike fullwidth brackets), so the parser now accepts reference-shaped tortoise-shell groups like lenticular brackets (parser v21); a bracketed flag (〔H〕) remains rejected. Update deliberately when parser or corpus changes.",
     "precision": 1.0,
     "recall": 1.0,
-    "true_positives": 134
+    "true_positives": 142
   },
   "cases": [
     {
@@ -1862,6 +1862,112 @@
         {
           "confidence": "0.90",
           "text": "Glucose monitoring 92 mg/dL [65到99]"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": "3.5-7.2",
+          "unit": "mg/dL",
+          "value": "5.4"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": "<6.5",
+          "unit": "%",
+          "value": "5.8"
+        },
+        {
+          "code": "TOTAL_CHOLESTEROL",
+          "reference_range": "125-200",
+          "unit": "mg/dL",
+          "value": "180"
+        }
+      ],
+      "id": "tortoise-shell-bracket-reference-ranges",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.95",
+          "text": "Glucose: 92 mg/dL 〔65-99〕"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Uric Acid: 5.4 mg/dL 〔 3.5 - 7.2 〕"
+        },
+        {
+          "confidence": "0.93",
+          "text": "HbA1c: 5.8 % 〔< 6.5〕"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Total Cholesterol: 180 mg/dL reference: 〔125-200〕"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": "4.0-6.0",
+          "unit": "%",
+          "value": "5.6"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        }
+      ],
+      "id": "chi-tortoise-shell-and-rejections",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.94",
+          "text": "血糖：92 mg/dL 〔65-99〕"
+        },
+        {
+          "confidence": "0.93",
+          "text": "糖化血色素：5.6 % 參考範圍：〔4.0-6.0〕"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Glucose: 92 mg/dL 〔H〕"
+        },
+        {
+          "confidence": "0.91",
+          "text": "Glucose: 92 mg/dL 〔65-high〕"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Unknown Marker 12 mg/dL 〔10-20〕"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Glucose monitoring 92 mg/dL 〔65-99〕"
         }
       ],
       "provenance": "synthetic"

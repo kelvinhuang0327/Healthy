@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v20"
+PARSER_VERSION = "report-intake-parser-v21"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -328,12 +328,17 @@ def _reference_from_value(value: str) -> str | None:
             return reference
 
     # Reference ranges appear in parentheses, square brackets (fullwidth
-    # brackets reach here as ASCII via NFKC), or lenticular brackets
-    # (U+3010/U+3011, common in Chinese reports and not folded by NFKC);
+    # brackets reach here as ASCII via NFKC), lenticular brackets
+    # (U+3010/U+3011, common in Chinese reports and not folded by NFKC),
+    # or tortoise-shell brackets (U+3014/U+3015, likewise not folded);
     # only reference-shaped contents count, so bracketed flags are not
     # mistaken for ranges.
-    for grouped in re.finditer(r"\(([^)]{1,128})\)|\[([^\]]{1,128})\]|【([^】]{1,128})】", value):
-        reference = _clean_reference(grouped.group(1) or grouped.group(2) or grouped.group(3))
+    for grouped in re.finditer(
+        r"\(([^)]{1,128})\)|\[([^\]]{1,128})\]|【([^】]{1,128})】|〔([^〕]{1,128})〕", value
+    ):
+        reference = _clean_reference(
+            grouped.group(1) or grouped.group(2) or grouped.group(3) or grouped.group(4)
+        )
         if reference:
             return reference
     return None
@@ -342,8 +347,12 @@ def _reference_from_value(value: str) -> str | None:
 def _remove_reference_text(value: str) -> str:
     without_parenthetical = re.sub(r"\([^)]{1,128}\)", "", value)
     without_bracketed = re.sub(
-        r"\[([^\]]{1,128})\]|【([^】]{1,128})】",
-        lambda match: "" if _clean_reference(match.group(1) or match.group(2)) else match.group(0),
+        r"\[([^\]]{1,128})\]|【([^】]{1,128})】|〔([^〕]{1,128})〕",
+        lambda match: (
+            ""
+            if _clean_reference(match.group(1) or match.group(2) or match.group(3))
+            else match.group(0)
+        ),
         without_parenthetical,
     )
     without_explicit = _EXPLICIT_REFERENCE_RE.sub("", without_bracketed)

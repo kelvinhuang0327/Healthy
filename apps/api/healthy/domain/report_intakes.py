@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v8"
+PARSER_VERSION = "report-intake-parser-v9"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -288,6 +288,10 @@ def _clean_reference(value: str) -> str | None:
         cleaned,
         flags=re.IGNORECASE,
     ).strip()
+    # OCR spacing inside a range ("[ 65 - 99 ]", "[ < 6.5 ]") canonicalises to
+    # the same form as the compact spelling instead of a distinct string.
+    cleaned = re.sub(r"^([<>]=?)\s+", r"\1", cleaned)
+    cleaned = re.sub(r"(?<=\d)\s*-\s*(?=[<>]?\d)", "-", cleaned)
     return cleaned[:128] if _REFERENCE_SHAPE_RE.fullmatch(cleaned) else None
 
 
@@ -298,8 +302,11 @@ def _reference_from_value(value: str) -> str | None:
         if reference:
             return reference
 
-    for parenthetical in re.findall(r"\(([^)]{1,128})\)", value):
-        reference = _clean_reference(parenthetical)
+    # Reference ranges appear in parentheses or square brackets (fullwidth
+    # brackets reach here as ASCII via NFKC); only reference-shaped contents
+    # count, so bracketed flags are not mistaken for ranges.
+    for grouped in re.finditer(r"\(([^)]{1,128})\)|\[([^\]]{1,128})\]", value):
+        reference = _clean_reference(grouped.group(1) or grouped.group(2))
         if reference:
             return reference
     return None
@@ -307,7 +314,12 @@ def _reference_from_value(value: str) -> str | None:
 
 def _remove_reference_text(value: str) -> str:
     without_parenthetical = re.sub(r"\([^)]{1,128}\)", "", value)
-    without_explicit = _EXPLICIT_REFERENCE_RE.sub("", without_parenthetical)
+    without_bracketed = re.sub(
+        r"\[([^\]]{1,128})\]",
+        lambda match: "" if _clean_reference(match.group(1)) else match.group(0),
+        without_parenthetical,
+    )
+    without_explicit = _EXPLICIT_REFERENCE_RE.sub("", without_bracketed)
     return re.sub(r"\s+", " ", without_explicit).strip(" ;|")
 
 
@@ -339,6 +351,10 @@ def _parse_candidate_value(value: str) -> tuple[Decimal | None, str | None, str 
         return None, reference_removed[:2000] or None, None
 
     unit_tail = reference_removed[number_match.end() :]
+    # OCR may space the slash inside a unit ("mg / dL", "U/ L"); collapse it
+    # so the unit is not truncated at the first space. Only letter-slash-letter
+    # in the tail after the numeric value is touched.
+    unit_tail = re.sub(r"(?<=[A-Za-zµμ])\s*/\s*(?=[A-Za-z])", "/", unit_tail)
     unit_match = re.match(r"\s*([A-Za-z%µμ][A-Za-z0-9%µμ/.*^()\- ]{0,31}?)(?:\s|$)", unit_tail)
     unit = unit_match.group(1).strip(" :,-") if unit_match else None
     return numeric_value, None, unit or None

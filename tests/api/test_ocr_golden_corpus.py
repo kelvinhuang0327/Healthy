@@ -97,3 +97,14 @@ def test_golden_corpus_lenticular_bracket_cases_are_exact() -> None:
     # ranges, Chinese rows, and flag/unknown/narrative rejection guards.
     assert by_id["lenticular-bracket-reference-ranges"]["exact_case"]
     assert by_id["chi-lenticular-bracket-and-rejections"]["exact_case"]
+
+
+def test_golden_corpus_spaced_unit_letter_cases_are_exact() -> None:
+    corpus = measure_module.load_corpus()
+    result = measure_module.measure(corpus)
+    by_id = {case["id"]: case for case in result["per_case"]}
+    # Phase 9 boundary coverage: OCR spacing between unit letters
+    # (m g/dL, m g / d L, g/d L, m m o l/L), Chinese rows, and
+    # narrative/unknown rejection guards.
+    assert by_id["spaced-unit-letters"]["exact_case"]
+    assert by_id["chi-spaced-unit-letters-and-rejections"]["exact_case"]

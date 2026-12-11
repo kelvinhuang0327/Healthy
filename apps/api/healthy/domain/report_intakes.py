@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v10"
+PARSER_VERSION = "report-intake-parser-v11"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -357,6 +357,21 @@ def _parse_candidate_value(value: str) -> tuple[Decimal | None, str | None, str 
     # so the unit is not truncated at the first space. Only letter-slash-letter
     # in the tail after the numeric value is touched.
     unit_tail = re.sub(r"(?<=[A-Za-zµμ])\s*/\s*(?=[A-Za-z])", "/", unit_tail)
+    # OCR may also space the letters inside a unit ("m g/dL", "mg/d L",
+    # "m m o l/L"); collapse only a bounded run of single-letter tokens
+    # anchored at the start of the unit or immediately after its slash, so a
+    # following narrative word or flag ("mg/dL high", "mg/dL H") is not
+    # swallowed into the unit.
+    unit_tail = re.sub(
+        r"^(\s*)([A-Za-zµμ](?: [A-Za-zµμ]){1,3})(?=[\s/]|$)",
+        lambda match: match.group(1) + match.group(2).replace(" ", ""),
+        unit_tail,
+    )
+    unit_tail = re.sub(
+        r"/([A-Za-zµμ](?: [A-Za-zµμ]){1,3})(?=\s|$)",
+        lambda match: "/" + match.group(1).replace(" ", ""),
+        unit_tail,
+    )
     unit_match = re.match(r"\s*([A-Za-z%µμ][A-Za-z0-9%µμ/.*^()\- ]{0,31}?)(?:\s|$)", unit_tail)
     unit = unit_match.group(1).strip(" :,-") if unit_match else None
     return numeric_value, None, unit or None

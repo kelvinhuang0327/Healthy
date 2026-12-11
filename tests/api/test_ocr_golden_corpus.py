@@ -87,3 +87,13 @@ def test_golden_corpus_bracket_reference_and_spaced_unit_cases_are_exact() -> No
     assert by_id["bracket-reference-ranges"]["exact_case"]
     assert by_id["spaced-unit-slash"]["exact_case"]
     assert by_id["chi-bracket-and-spaced-unit-rejections"]["exact_case"]
+
+
+def test_golden_corpus_lenticular_bracket_cases_are_exact() -> None:
+    corpus = measure_module.load_corpus()
+    result = measure_module.measure(corpus)
+    by_id = {case["id"]: case for case in result["per_case"]}
+    # Phase 8 boundary coverage: lenticular-bracket (U+3010/U+3011) reference
+    # ranges, Chinese rows, and flag/unknown/narrative rejection guards.
+    assert by_id["lenticular-bracket-reference-ranges"]["exact_case"]
+    assert by_id["chi-lenticular-bracket-and-rejections"]["exact_case"]

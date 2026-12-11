@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v17"
+PARSER_VERSION = "report-intake-parser-v18"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -293,7 +293,10 @@ def _clean_reference(value: str) -> str | None:
     # A tilde range separator ("65~99", fullwidth "65～99" via NFKC, common
     # in Chinese reports) canonicalises to the hyphen form as well; a lone
     # leading/trailing tilde ("[~99]", "[65~]") is not a range and stays
-    # rejected by the shape check below.
+    # rejected by the shape check below. The wave dash ("65〜99",
+    # U+301C, also common in Chinese reports and not folded by NFKC,
+    # unlike the fullwidth tilde) is the same separator and follows the
+    # same rule; a lone "[〜99]"/"[65〜]" stays rejected.
     # Single-glyph inequality bounds ("≤6.0", "≥65", and the CJK variants
     # "≦"/"≧", none of which NFKC folds) canonicalise to the ASCII
     # "<="/">=" form; a lone glyph with no numeric bound ("[≤]",
@@ -301,7 +304,7 @@ def _clean_reference(value: str) -> str | None:
     cleaned = cleaned.replace("≤", "<=").replace("≦", "<=").replace("≥", ">=").replace("≧", ">=")
     cleaned = re.sub(r"^([<>]=?)\s+", r"\1", cleaned)
     cleaned = re.sub(r"(?<=\d)\s*-\s*(?=[<>]?\d)", "-", cleaned)
-    cleaned = re.sub(r"(?<=\d)\s*~\s*(?=[<>]?-?\d)", "-", cleaned)
+    cleaned = re.sub(r"(?<=\d)\s*[~〜]\s*(?=[<>]?-?\d)", "-", cleaned)
     # Dash-variant range separators (en dash "65–99", em dash "65—99",
     # minus sign "65−99", none of which NFKC folds) canonicalise to the
     # hyphen form; the en dash previously survived as a distinct string

@@ -200,3 +200,15 @@ def test_golden_corpus_zhi_reference_cases_are_exact() -> None:
     # lone-zhi/unknown/narrative rejection guards.
     assert by_id["zhi-reference-ranges"]["exact_case"]
     assert by_id["chi-zhi-and-rejections"]["exact_case"]
+
+
+def test_golden_corpus_dao_reference_cases_are_exact() -> None:
+    corpus = measure_module.load_corpus()
+    result = measure_module.measure(corpus)
+    by_id = {case["id"]: case for case in result["per_case"]}
+    # Phase 18 boundary coverage: Chinese dao reference-range
+    # separators (compact, spaced, labelled and bracketed forms)
+    # canonicalised to the hyphen form, Chinese rows, and
+    # lone-dao/unknown/narrative rejection guards.
+    assert by_id["dao-reference-ranges"]["exact_case"]
+    assert by_id["chi-dao-and-rejections"]["exact_case"]

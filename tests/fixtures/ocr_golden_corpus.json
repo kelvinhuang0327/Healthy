@@ -1,17 +1,17 @@
 {
   "baseline": {
-    "actual_candidates": 30,
-    "cases": 13,
+    "actual_candidates": 39,
+    "cases": 16,
     "exact_case_rate": 1.0,
-    "exact_cases": 13,
-    "expected_candidates": 30,
+    "exact_cases": 16,
+    "expected_candidates": 39,
     "f1": 1.0,
     "field_exact_rate": 1.0,
-    "measured_on": "2026-12-10",
-    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 5: English single-space table rows for exact known labels are now accepted and the corpus grew from 11 to 13 synthetic cases. Update deliberately when parser or corpus changes.",
+    "measured_on": "2026-12-11",
+    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 6: corpus grew from 13 to 16 synthetic cases covering mixed fullwidth/halfwidth Chinese-English panels, fullwidth single-space rows with compact units, and additional Chinese aliases with a Chinese reference-range label; no parser change was needed (NFKC normalization already handled these). Update deliberately when parser or corpus changes.",
     "precision": 1.0,
     "recall": 1.0,
-    "true_positives": 30
+    "true_positives": 39
   },
   "cases": [
     {
@@ -474,6 +474,123 @@
         {
           "confidence": "0.93",
           "text": "ALT: 25 U/L"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": null,
+          "unit": "%",
+          "value": "6.1"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "5.4"
+        }
+      ],
+      "id": "mixed-fullwidth-chi-eng-panel",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.94",
+          "text": "血糖：９２ ｍｇ／ｄＬ （６５－９９）"
+        },
+        {
+          "confidence": "0.93",
+          "text": "ＨｂＡ１ｃ：6.1 %"
+        },
+        {
+          "confidence": "0.92",
+          "text": "尿酸 ５.４ mg/dL"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": null,
+          "unit": "%",
+          "value": "5.8"
+        },
+        {
+          "code": "ALT",
+          "reference_range": null,
+          "unit": "U/L",
+          "value": "25"
+        }
+      ],
+      "id": "fullwidth-single-space-and-compact-unit",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.93",
+          "text": "Ｇｌｕｃｏｓｅ ９２ mg/dL"
+        },
+        {
+          "confidence": "0.92",
+          "text": "糖化血紅素：５．８％"
+        },
+        {
+          "confidence": "0.91",
+          "text": "ＧＰＴ ２５ Ｕ／Ｌ"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "95"
+        },
+        {
+          "code": "LDL",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "110"
+        },
+        {
+          "code": "TRIGLYCERIDES",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "130"
+        }
+      ],
+      "id": "chi-aliases-and-reference-label",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.94",
+          "text": "空腹血糖：95 mg/dL 參考範圍：65-99"
+        },
+        {
+          "confidence": "0.93",
+          "text": "低密度脂蛋白膽固醇 110 mg/dL"
+        },
+        {
+          "confidence": "0.92",
+          "text": "三酸甘油酯：130 mg/dL"
         }
       ],
       "provenance": "synthetic"

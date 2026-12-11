@@ -14,13 +14,14 @@
 - 每個 case 必須標註 `provenance`（`synthetic` 或 `anonymized`）；
   量測 script 會拒絕其他來源，並拒絕含 email 或 9 位以上連續數字
   （電話／病歷號形狀）的行，作為誤提交的護欄。
-- 目前 23 個 case 全為合成資料，涵蓋英文（eng）與繁體中文（chi_tra）、
+- 目前 25 個 case 全為合成資料，涵蓋英文（eng）與繁體中文（chi_tra）、
   alias、參考範圍、低信心與未知標籤拒絕、信心門檻邊界、中英文單空格
   表格（含多字 alias 與單空格未知／敘述行拒絕）、全形字元（NFKC）、
   全形／半形中英混合面板、全形單空格列與緊湊單位、中文 alias 與
   中文參考範圍標籤、方括號參考範圍（含空格與全形括號）、單位內
   斜線空格（`mg / dL`、`U / L`）、黑括號（`【】`）參考範圍、單位字母間
-空格（`m g/dL`、`m g / d L`、`g/d L`、`m m o l/L`）等版式。
+空格（`m g/dL`、`m g / d L`、`g/d L`、`m m o l/L`）、部分間隔單位
+（`m Eq/L`、`m mol/L`、`m IU/L`、`m mol / L`）等版式。
 
 ## 量測方式
 
@@ -44,8 +45,8 @@ uv run python scripts/measure_ocr_golden_corpus.py --format json
 
 | 指標 | 數值 |
 |---|---|
-| Cases | 23（exact 23，exact_case_rate 1.0000） |
-| Expected / actual candidates | 63 / 63 |
+| Cases | 25（exact 25，exact_case_rate 1.0000） |
+| Expected / actual candidates | 70 / 70 |
 | Precision | 1.0000 |
 | Recall | 1.0000 |
 | F1 | 1.0000 |
@@ -77,9 +78,15 @@ U+3010/U+3011）。Parser（v10）只接受 reference-shaped 黑括號群組
 `mg/d`。Parser（v11）只折疊錨定於單位開頭或斜線後、有界（至多
 4 個）的單字母 token 連續串，後續敘述字／旗標（如 `mg/dL high`、
 `mg/dL H`）不被吞入單位；新增 2 個合成 case（含中文列與敘述／
-未知拒絕護欄）後為上表 23 case、63 候選全 exact，F1 維持
-1.0000。仍未涵蓋：部分間隔的單位（如 `m Eq/L`，第二段非單字母
-token）與緊跟間隔單位後的單字母旗標（與單位字母本身不可區分）。
+未知拒絕護欄）後為 23 case、63 候選全 exact，F1 維持
+1.0000。Phase 10 關閉部分間隔單位缺口：探測證實 `m Eq/L`、
+`m mol/L` 單位被截斷為 `m`。Parser（v12）只在單字母前綴後的
+有界（2–3 字母）段緊接斜線分母時折疊該前綴，敘述字（如
+`92 m high`、`m Eq/L high`）不被吞入單位；新增 2 個合成 case
+（含中文列與敘述／未知拒絕護欄）後為上表 25 case、70 候選全
+exact，F1 維持 1.0000。仍未涵蓋：第一段非單字母的部分間隔
+單位（如 `mm ol/L`、`mE q/L`）、無斜線的部分間隔單位（如
+`k Pa`）與緊跟間隔單位後的單字母旗標（與單位字母本身不可區分）。
 
 ## 變更規則
 
@@ -88,4 +95,5 @@ token）與緊跟間隔單位後的單字母旗標（與單位字母本身不可
 - 新增 case 時優先補版式／語言覆蓋缺口，並維持合成資料政策。
 - 相關測試：`tests/api/test_ocr_golden_corpus.py`（baseline 一致性、
   合成資料護欄、英文單空格缺口已關閉、全形／混合邊界、方括號參考
-  範圍與單位斜線空格、黑括號參考範圍、單位字母間空格 case exact）。
+  範圍與單位斜線空格、黑括號參考範圍、單位字母間空格、部分間隔
+  單位 case exact）。

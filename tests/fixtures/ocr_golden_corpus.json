@@ -1,17 +1,17 @@
 {
   "baseline": {
-    "actual_candidates": 63,
-    "cases": 23,
+    "actual_candidates": 70,
+    "cases": 25,
     "exact_case_rate": 1.0,
-    "exact_cases": 23,
-    "expected_candidates": 63,
+    "exact_cases": 25,
+    "expected_candidates": 70,
     "f1": 1.0,
     "field_exact_rate": 1.0,
     "measured_on": "2026-12-11",
-    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 9: corpus grew from 21 to 23 synthetic cases covering OCR spacing between unit letters (m g/dL, m g / d L, g/d L, m m o l/L), Chinese rows, and narrative/unknown rejection guards. Probing showed spaced unit letters were truncated (m g/dL -> m, mg/d L -> mg/d), so the parser now collapses a bounded run of single-letter tokens anchored at the unit start or immediately after its slash only (parser v11). Update deliberately when parser or corpus changes.",
+    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 10: corpus grew from 23 to 25 synthetic cases covering partially spaced units (m Eq/L, m mol/L, m IU/L, m mol / L), Chinese rows, and narrative/unknown rejection guards. Probing showed partially spaced units were truncated (m Eq/L -> m, m mol/L -> m), so the parser now collapses a single-letter unit prefix only when the following bounded segment is immediately followed by a slash denominator (parser v12). Update deliberately when parser or corpus changes.",
     "precision": 1.0,
     "recall": 1.0,
-    "true_positives": 63
+    "true_positives": 70
   },
   "cases": [
     {
@@ -918,6 +918,102 @@
         {
           "confidence": "0.90",
           "text": "Glucose monitoring 92 m g/dL [65-99]"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mEq/L",
+          "value": "5.1"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mmol/L",
+          "value": "5.1"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": "0.2-0.4",
+          "unit": "mmol/L",
+          "value": "0.35"
+        },
+        {
+          "code": "ALT",
+          "reference_range": null,
+          "unit": "mIU/L",
+          "value": "25"
+        }
+      ],
+      "id": "partially-spaced-unit-prefix",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.95",
+          "text": "Glucose: 5.1 m Eq/L"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Glucose: 5.1 m mol/L"
+        },
+        {
+          "confidence": "0.93",
+          "text": "Uric Acid: 0.35 m mol/L [0.2-0.4]"
+        },
+        {
+          "confidence": "0.92",
+          "text": "ALT: 25 m IU/L"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "3.9-5.5",
+          "unit": "mmol/L",
+          "value": "5.1"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": "0.2-0.4",
+          "unit": "mmol/L",
+          "value": "0.35"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mEq/L",
+          "value": "5.1"
+        }
+      ],
+      "id": "chi-partially-spaced-unit-and-rejections",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.94",
+          "text": "血糖：5.1 m mol/L 【3.9-5.5】"
+        },
+        {
+          "confidence": "0.93",
+          "text": "尿酸 0.35 m mol / L [0.2-0.4]"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Glucose: 5.1 m Eq/L high"
+        },
+        {
+          "confidence": "0.91",
+          "text": "Unknown Marker 12 m Eq/L [1-20]"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Glucose monitoring 5.1 m Eq/L"
         }
       ],
       "provenance": "synthetic"

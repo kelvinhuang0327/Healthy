@@ -195,6 +195,40 @@ def test_spaced_unit_letters_are_collapsed_without_swallowing_narrative() -> Non
     ]
 
 
+def test_partially_spaced_unit_prefix_is_collapsed_without_swallowing_narrative() -> None:
+    parsed = parse_extracted_text(
+        text=(
+            "Glucose: 5.1 m Eq/L\n"
+            "Glucose: 5.1 m mol/L\n"
+            "Uric Acid: 0.35 m mol/L [0.2-0.4]\n"
+            "ALT: 25 m IU/L\n"
+            "Glucose: 5.1 m Eq / L\n"
+            "血糖：5.1 m mol/L 【3.9-5.5】\n"
+            # A following narrative word is not part of the unit, and a
+            # narrative word after a one-letter unit is not swallowed either
+            # (no slash denominator follows it).
+            "Glucose: 5.1 m Eq/L high\n"
+            "Glucose: 92 m high"
+        ),
+        filename="synthetic.pdf",
+        extraction_method="digital_pdf",
+        page_count=1,
+    )
+    assert [
+        (item.code, item.value_numeric, item.unit, item.reference_range)
+        for item in parsed.observations
+    ] == [
+        ("GLUCOSE", Decimal("5.1"), "mEq/L", None),
+        ("GLUCOSE", Decimal("5.1"), "mmol/L", None),
+        ("URIC_ACID", Decimal("0.35"), "mmol/L", "0.2-0.4"),
+        ("ALT", Decimal("25"), "mIU/L", None),
+        ("GLUCOSE", Decimal("5.1"), "mEq/L", None),
+        ("GLUCOSE", Decimal("5.1"), "mmol/L", "3.9-5.5"),
+        ("GLUCOSE", Decimal("5.1"), "mEq/L", None),
+        ("GLUCOSE", Decimal("92"), "m", None),
+    ]
+
+
 def test_unknown_chinese_or_mixed_labels_are_not_stripped_into_lab_codes() -> None:
     parsed = parse_extracted_text(
         text=(

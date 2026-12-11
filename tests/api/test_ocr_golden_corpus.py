@@ -108,3 +108,13 @@ def test_golden_corpus_spaced_unit_letter_cases_are_exact() -> None:
     # narrative/unknown rejection guards.
     assert by_id["spaced-unit-letters"]["exact_case"]
     assert by_id["chi-spaced-unit-letters-and-rejections"]["exact_case"]
+
+
+def test_golden_corpus_partially_spaced_unit_cases_are_exact() -> None:
+    corpus = measure_module.load_corpus()
+    result = measure_module.measure(corpus)
+    by_id = {case["id"]: case for case in result["per_case"]}
+    # Phase 10 boundary coverage: partially spaced units (m Eq/L, m mol/L,
+    # m IU/L, m mol / L), Chinese rows, and narrative/unknown rejection guards.
+    assert by_id["partially-spaced-unit-prefix"]["exact_case"]
+    assert by_id["chi-partially-spaced-unit-and-rejections"]["exact_case"]

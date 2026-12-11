@@ -152,3 +152,15 @@ def test_golden_corpus_tilde_reference_range_cases_are_exact() -> None:
     # rejection guards.
     assert by_id["tilde-reference-ranges"]["exact_case"]
     assert by_id["chi-tilde-reference-and-rejections"]["exact_case"]
+
+
+def test_golden_corpus_inequality_symbol_reference_cases_are_exact() -> None:
+    corpus = measure_module.load_corpus()
+    result = measure_module.measure(corpus)
+    by_id = {case["id"]: case for case in result["per_case"]}
+    # Phase 14 boundary coverage: single-glyph inequality reference
+    # bounds (≤6.0, ≥65, CJK ≦/≧, spaced and labelled forms)
+    # canonicalised to the ASCII <=/>= form, Chinese rows, and
+    # lone-glyph/unknown/narrative rejection guards.
+    assert by_id["inequality-symbol-reference-ranges"]["exact_case"]
+    assert by_id["chi-inequality-symbol-and-rejections"]["exact_case"]

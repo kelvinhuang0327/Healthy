@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v15"
+PARSER_VERSION = "report-intake-parser-v16"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -294,6 +294,11 @@ def _clean_reference(value: str) -> str | None:
     # in Chinese reports) canonicalises to the hyphen form as well; a lone
     # leading/trailing tilde ("[~99]", "[65~]") is not a range and stays
     # rejected by the shape check below.
+    # Single-glyph inequality bounds ("≤6.0", "≥65", and the CJK variants
+    # "≦"/"≧", none of which NFKC folds) canonicalise to the ASCII
+    # "<="/">=" form; a lone glyph with no numeric bound ("[≤]",
+    # "[≤high]") still fails the shape check below.
+    cleaned = cleaned.replace("≤", "<=").replace("≦", "<=").replace("≥", ">=").replace("≧", ">=")
     cleaned = re.sub(r"^([<>]=?)\s+", r"\1", cleaned)
     cleaned = re.sub(r"(?<=\d)\s*-\s*(?=[<>]?\d)", "-", cleaned)
     cleaned = re.sub(r"(?<=\d)\s*~\s*(?=[<>]?-?\d)", "-", cleaned)

@@ -329,6 +329,40 @@ def test_tilde_reference_range_separator_is_canonicalised() -> None:
     ]
 
 
+def test_inequality_symbol_reference_bounds_are_canonicalised() -> None:
+    parsed = parse_extracted_text(
+        text=(
+            "Hemoglobin A1C: 5.6 % (≤6.0)\n"
+            "Glucose: 92 mg/dL [≥65]\n"
+            "Uric Acid: 5.5 mg/dL reference: ≦7.0\n"
+            "Glucose: 92 mg/dL reference: ≤ 99\n"
+            "血糖：92 mg/dL 【≤99】\n"
+            "糖化血色素：5.6 % 參考範圍：≦6.0\n"
+            # A lone inequality glyph with no numeric bound is not a
+            # reference range, and a following narrative word is not
+            # swallowed either.
+            "Glucose: 92 mg/dL [≤]\n"
+            "Glucose: 92 mg/dL [≤high]"
+        ),
+        filename="synthetic.pdf",
+        extraction_method="digital_pdf",
+        page_count=1,
+    )
+    assert [
+        (item.code, item.value_numeric, item.unit, item.reference_range)
+        for item in parsed.observations
+    ] == [
+        ("HEMOGLOBIN_A1C", Decimal("5.6"), "%", "<=6.0"),
+        ("GLUCOSE", Decimal("92"), "mg/dL", ">=65"),
+        ("URIC_ACID", Decimal("5.5"), "mg/dL", "<=7.0"),
+        ("GLUCOSE", Decimal("92"), "mg/dL", "<=99"),
+        ("GLUCOSE", Decimal("92"), "mg/dL", "<=99"),
+        ("HEMOGLOBIN_A1C", Decimal("5.6"), "%", "<=6.0"),
+        ("GLUCOSE", Decimal("92"), "mg/dL", None),
+        ("GLUCOSE", Decimal("92"), "mg/dL", None),
+    ]
+
+
 def test_unknown_chinese_or_mixed_labels_are_not_stripped_into_lab_codes() -> None:
     parsed = parse_extracted_text(
         text=(

@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v14"
+PARSER_VERSION = "report-intake-parser-v15"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -200,7 +200,7 @@ _EXPLICIT_REFERENCE_RE = re.compile(
 )
 _REFERENCE_SHAPE_RE = re.compile(
     r"^(?:[<>]=?\s*)?-?\d+(?:[.,]\d+)?\s*"
-    r"(?:-|–|to|/)\s*(?:[<>]=?\s*)?-?\d+(?:[.,]\d+)?$"
+    r"(?:-|–|~|to|/)\s*(?:[<>]=?\s*)?-?\d+(?:[.,]\d+)?$"
     r"|^[<>]=?\s*-?\d+(?:[.,]\d+)?$"
     r"|^(?:negative|positive|non[- ]?reactive|reactive)$",
     re.IGNORECASE,
@@ -290,8 +290,13 @@ def _clean_reference(value: str) -> str | None:
     ).strip()
     # OCR spacing inside a range ("[ 65 - 99 ]", "[ < 6.5 ]") canonicalises to
     # the same form as the compact spelling instead of a distinct string.
+    # A tilde range separator ("65~99", fullwidth "65～99" via NFKC, common
+    # in Chinese reports) canonicalises to the hyphen form as well; a lone
+    # leading/trailing tilde ("[~99]", "[65~]") is not a range and stays
+    # rejected by the shape check below.
     cleaned = re.sub(r"^([<>]=?)\s+", r"\1", cleaned)
     cleaned = re.sub(r"(?<=\d)\s*-\s*(?=[<>]?\d)", "-", cleaned)
+    cleaned = re.sub(r"(?<=\d)\s*~\s*(?=[<>]?-?\d)", "-", cleaned)
     return cleaned[:128] if _REFERENCE_SHAPE_RE.fullmatch(cleaned) else None
 
 

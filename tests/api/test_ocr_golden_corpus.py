@@ -140,3 +140,15 @@ def test_golden_corpus_spaced_pressure_unit_cases_are_exact() -> None:
     # allowlist, Chinese rows, and narrative/unknown rejection guards.
     assert by_id["spaced-pressure-unit-no-slash"]["exact_case"]
     assert by_id["chi-spaced-pressure-unit-and-rejections"]["exact_case"]
+
+
+def test_golden_corpus_tilde_reference_range_cases_are_exact() -> None:
+    corpus = measure_module.load_corpus()
+    result = measure_module.measure(corpus)
+    by_id = {case["id"]: case for case in result["per_case"]}
+    # Phase 13 boundary coverage: tilde reference-range separators
+    # (65~99, fullwidth 65～99, spaced and labelled forms) canonicalised
+    # to the hyphen form, Chinese rows, and lone-tilde/unknown/narrative
+    # rejection guards.
+    assert by_id["tilde-reference-ranges"]["exact_case"]
+    assert by_id["chi-tilde-reference-and-rejections"]["exact_case"]

@@ -295,6 +295,40 @@ def test_spaced_pressure_unit_without_slash_is_collapsed_via_allowlist() -> None
     ]
 
 
+def test_tilde_reference_range_separator_is_canonicalised() -> None:
+    parsed = parse_extracted_text(
+        text=(
+            "Glucose: 92 mg/dL [65~99]\n"
+            "Glucose: 5.3 mmol/L (3.9 ~ 5.5)\n"
+            "Uric Acid: 5.5 mg/dL reference: 3.4~7.0\n"
+            "Hemoglobin A1C: 5.6 % [4.0～6.0]\n"
+            "血糖：92 mg/dL 【65～99】\n"
+            "血糖：92 mg/dL 參考範圍：65~99\n"
+            # A lone leading/trailing tilde is an approximation marker, not
+            # a two-bound range, so it is not turned into a reference range
+            # and the following narrative word is not swallowed either.
+            "Glucose: 92 mg/dL [~99]\n"
+            "Glucose: 92 mg/dL [65~] high"
+        ),
+        filename="synthetic.pdf",
+        extraction_method="digital_pdf",
+        page_count=1,
+    )
+    assert [
+        (item.code, item.value_numeric, item.unit, item.reference_range)
+        for item in parsed.observations
+    ] == [
+        ("GLUCOSE", Decimal("92"), "mg/dL", "65-99"),
+        ("GLUCOSE", Decimal("5.3"), "mmol/L", "3.9-5.5"),
+        ("URIC_ACID", Decimal("5.5"), "mg/dL", "3.4-7.0"),
+        ("HEMOGLOBIN_A1C", Decimal("5.6"), "%", "4.0-6.0"),
+        ("GLUCOSE", Decimal("92"), "mg/dL", "65-99"),
+        ("GLUCOSE", Decimal("92"), "mg/dL", "65-99"),
+        ("GLUCOSE", Decimal("92"), "mg/dL", None),
+        ("GLUCOSE", Decimal("92"), "mg/dL", None),
+    ]
+
+
 def test_unknown_chinese_or_mixed_labels_are_not_stripped_into_lab_codes() -> None:
     parsed = parse_extracted_text(
         text=(

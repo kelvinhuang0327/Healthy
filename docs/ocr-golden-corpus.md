@@ -14,9 +14,11 @@
 - 每個 case 必須標註 `provenance`（`synthetic` 或 `anonymized`）；
   量測 script 會拒絕其他來源，並拒絕含 email 或 9 位以上連續數字
   （電話／病歷號形狀）的行，作為誤提交的護欄。
-- 目前 13 個 case 全為合成資料，涵蓋英文（eng）與繁體中文（chi_tra）、
+- 目前 16 個 case 全為合成資料，涵蓋英文（eng）與繁體中文（chi_tra）、
   alias、參考範圍、低信心與未知標籤拒絕、信心門檻邊界、中英文單空格
-  表格（含多字 alias 與單空格未知／敘述行拒絕）、全形字元（NFKC）等版式。
+  表格（含多字 alias 與單空格未知／敘述行拒絕）、全形字元（NFKC）、
+  全形／半形中英混合面板、全形單空格列與緊湊單位、中文 alias 與
+  中文參考範圍標籤等版式。
 
 ## 量測方式
 
@@ -36,12 +38,12 @@ uv run python scripts/measure_ocr_golden_corpus.py --format json
 注意：這是 **parser 層級**量測（模擬 OCR 文字），不是端到端 Tesseract
 辨識準確率；真實影像 OCR 仍由既有合成 PDF／影像測試覆蓋。
 
-## 現況 baseline（2026-12-10 量測）
+## 現況 baseline（2026-12-11 量測）
 
 | 指標 | 數值 |
 |---|---|
-| Cases | 13（exact 13，exact_case_rate 1.0000） |
-| Expected / actual candidates | 30 / 30 |
+| Cases | 16（exact 16，exact_case_rate 1.0000） |
+| Expected / actual candidates | 39 / 39 |
 | Precision | 1.0000 |
 | Recall | 1.0000 |
 | F1 | 1.0000 |
@@ -52,8 +54,11 @@ Phase 5 關閉了 Phase 4 的已知缺口：英文單空格表格列（如
 時被接受，未知標籤與敘述行（如 `Glucose monitoring 92 mg/dL`）仍被拒絕。
 對照數字：Phase 4 baseline 為 11 case、exact 10、precision 1.0000、
 recall 0.9583、F1 0.9787；同一批 11 case 在修復後為 exact 11、F1 1.0000，
-擴充 2 個合成 case（多字 alias／參考範圍、單空格拒絕護欄）後為上表
-13 case 全 exact。
+擴充 2 個合成 case（多字 alias／參考範圍、單空格拒絕護欄）後為
+13 case 全 exact。Phase 6 再擴充 3 個合成邊界 case（全形／半形中英
+混合面板、全形單空格列與緊湊單位、中文 alias 與中文參考範圍標籤）；
+探測證實既有 NFKC 正規化已正確處理這些格式，無需修改 parser，
+擴充後為上表 16 case、39 候選全 exact，F1 維持 1.0000。
 
 ## 變更規則
 
@@ -61,4 +66,4 @@ recall 0.9583、F1 0.9787；同一批 11 case 在修復後為 exact 11、F1 1.00
   （含改善）都會失敗，必須在同一 PR 內刻意更新 `baseline` 並說明原因。
 - 新增 case 時優先補版式／語言覆蓋缺口，並維持合成資料政策。
 - 相關測試：`tests/api/test_ocr_golden_corpus.py`（baseline 一致性、
-  合成資料護欄、英文單空格缺口已關閉）。
+  合成資料護欄、英文單空格缺口已關閉、全形／混合邊界 case exact）。

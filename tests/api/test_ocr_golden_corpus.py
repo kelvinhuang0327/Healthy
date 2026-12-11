@@ -64,3 +64,15 @@ def test_golden_corpus_english_single_space_table_gap_is_closed() -> None:
     assert by_id["eng-single-space-table"]["exact_case"]
     assert by_id["eng-single-space-table-aliases-and-ranges"]["exact_case"]
     assert by_id["eng-single-space-unknown-and-narrative-rejected"]["exact_case"]
+
+
+def test_golden_corpus_mixed_fullwidth_boundary_cases_are_exact() -> None:
+    corpus = measure_module.load_corpus()
+    result = measure_module.measure(corpus)
+    by_id = {case["id"]: case for case in result["per_case"]}
+    # Phase 6 boundary coverage: mixed fullwidth/halfwidth Chinese-English
+    # panels, fullwidth single-space rows with compact units, and additional
+    # Chinese aliases with a Chinese reference-range label.
+    assert by_id["mixed-fullwidth-chi-eng-panel"]["exact_case"]
+    assert by_id["fullwidth-single-space-and-compact-unit"]["exact_case"]
+    assert by_id["chi-aliases-and-reference-label"]["exact_case"]

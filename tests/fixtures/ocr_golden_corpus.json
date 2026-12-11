@@ -1,17 +1,17 @@
 {
   "baseline": {
-    "actual_candidates": 49,
-    "cases": 19,
+    "actual_candidates": 56,
+    "cases": 21,
     "exact_case_rate": 1.0,
-    "exact_cases": 19,
-    "expected_candidates": 49,
+    "exact_cases": 21,
+    "expected_candidates": 56,
     "f1": 1.0,
     "field_exact_rate": 1.0,
     "measured_on": "2026-12-11",
-    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 7: corpus grew from 16 to 19 synthetic cases covering square-bracket reference ranges (including spaced and explicit-label forms), spaced unit slashes (mg / dL, U / L), and Chinese/fullwidth-bracket rows with unknown/narrative rejection guards. Probing showed bracket ranges were dropped and spaced units truncated (mg), so the parser now accepts reference-shaped bracket groups and collapses letter-slash-letter spacing in the unit tail (parser v9). Update deliberately when parser or corpus changes.",
+    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 8: corpus grew from 19 to 21 synthetic cases covering lenticular-bracket (U+3010/U+3011) reference ranges (including spaced and explicit-label forms), Chinese rows, and flag/unknown/narrative rejection guards. Probing showed lenticular-bracket ranges were dropped (reference_range null) while unit-letter spacing (m g/dL) remains a known uncovered gap, so the parser now accepts reference-shaped lenticular-bracket groups only (parser v10). Update deliberately when parser or corpus changes.",
     "precision": 1.0,
     "recall": 1.0,
-    "true_positives": 49
+    "true_positives": 56
   },
   "cases": [
     {
@@ -726,6 +726,102 @@
         {
           "confidence": "0.91",
           "text": "Glucose monitoring 92 mg / dL [65-99]"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": "3.5-7.2",
+          "unit": "mg/dL",
+          "value": "5.4"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": "<6.5",
+          "unit": "%",
+          "value": "5.8"
+        },
+        {
+          "code": "TOTAL_CHOLESTEROL",
+          "reference_range": "125-200",
+          "unit": "mg/dL",
+          "value": "180"
+        }
+      ],
+      "id": "lenticular-bracket-reference-ranges",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.95",
+          "text": "Glucose: 92 mg/dL 【65-99】"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Uric Acid: 5.4 mg/dL 【 3.5 - 7.2 】"
+        },
+        {
+          "confidence": "0.93",
+          "text": "HbA1c: 5.8 % 【< 6.5】"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Total Cholesterol: 180 mg/dL reference: 【125-200】"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": "3.5-7.2",
+          "unit": "mg/dL",
+          "value": "5.4"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        }
+      ],
+      "id": "chi-lenticular-bracket-and-rejections",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.94",
+          "text": "血糖：92 mg/dL 【65-99】"
+        },
+        {
+          "confidence": "0.93",
+          "text": "尿酸 5.4 mg/dL 【3.5-7.2】"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Glucose: 92 mg/dL 【H】"
+        },
+        {
+          "confidence": "0.91",
+          "text": "Unknown Marker 12 mg/dL 【1-20】"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Glucose monitoring 92 mg/dL 【65-99】"
         }
       ],
       "provenance": "synthetic"

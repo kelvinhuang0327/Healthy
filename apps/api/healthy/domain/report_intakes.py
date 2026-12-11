@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v16"
+PARSER_VERSION = "report-intake-parser-v17"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -302,6 +302,12 @@ def _clean_reference(value: str) -> str | None:
     cleaned = re.sub(r"^([<>]=?)\s+", r"\1", cleaned)
     cleaned = re.sub(r"(?<=\d)\s*-\s*(?=[<>]?\d)", "-", cleaned)
     cleaned = re.sub(r"(?<=\d)\s*~\s*(?=[<>]?-?\d)", "-", cleaned)
+    # Dash-variant range separators (en dash "65–99", em dash "65—99",
+    # minus sign "65−99", none of which NFKC folds) canonicalise to the
+    # hyphen form; the en dash previously survived as a distinct string
+    # and the others were dropped. A lone leading/trailing dash
+    # ("[–99]", "[65–]") is not a range and stays rejected below.
+    cleaned = re.sub(r"(?<=\d)\s*[–—−]\s*(?=[<>]?-?\d)", "-", cleaned)
     return cleaned[:128] if _REFERENCE_SHAPE_RE.fullmatch(cleaned) else None
 
 

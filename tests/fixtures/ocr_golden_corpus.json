@@ -1,17 +1,17 @@
 {
   "baseline": {
-    "actual_candidates": 102,
-    "cases": 33,
+    "actual_candidates": 110,
+    "cases": 35,
     "exact_case_rate": 1.0,
-    "exact_cases": 33,
-    "expected_candidates": 102,
+    "exact_cases": 35,
+    "expected_candidates": 110,
     "f1": 1.0,
     "field_exact_rate": 1.0,
     "measured_on": "2026-12-11",
-    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 14: corpus grew from 31 to 33 synthetic cases covering single-glyph inequality reference bounds (≤6.0, ≥65, CJK ≦/≧, spaced and labelled forms), Chinese rows, and lone-glyph/unknown/narrative rejection guards. Probing showed such bounds were dropped entirely (reference_range None, NFKC does not fold these glyphs), so the parser now canonicalises them to the ASCII <=/>= form (parser v16); a lone glyph with no numeric bound ([≤], [≤high]) remains rejected. Update deliberately when parser or corpus changes.",
+    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 15: corpus grew from 33 to 35 synthetic cases covering dash-variant reference-range separators (en dash 65–99, spaced em dash 65 — 99, minus sign 3.5−7.2, labelled/parenthesised/black-bracket forms), Chinese rows, and lone-dash/unknown/narrative rejection guards. Probing showed the en dash survived as a distinct non-canonical string while em-dash and minus-sign ranges were dropped entirely (reference_range None, NFKC folds none of these glyphs), so the parser now canonicalises dash variants between numeric bounds to the hyphen form (parser v17); a lone leading/trailing dash ([–99], [65–high]) remains rejected. Update deliberately when parser or corpus changes.",
     "precision": 1.0,
     "recall": 1.0,
-    "true_positives": 102
+    "true_positives": 110
   },
   "cases": [
     {
@@ -1438,6 +1438,112 @@
         {
           "confidence": "0.90",
           "text": "Glucose monitoring 92 mg/dL [≤99]"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": "3.5-7.2",
+          "unit": "mg/dL",
+          "value": "5.5"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        }
+      ],
+      "id": "dash-variant-reference-ranges",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.95",
+          "text": "Glucose: 92 mg/dL [65–99]"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Glucose: 92 mg/dL [65 — 99]"
+        },
+        {
+          "confidence": "0.93",
+          "text": "Uric Acid: 5.5 mg/dL reference: 3.5−7.2"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Glucose: 92 mg/dL (65–99)"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": "4.0-6.0",
+          "unit": "%",
+          "value": "5.6"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        }
+      ],
+      "id": "chi-dash-variant-and-rejections",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.94",
+          "text": "血糖：92 mg/dL 【65–99】"
+        },
+        {
+          "confidence": "0.93",
+          "text": "糖化血色素：5.6 % 參考範圍：4.0—6.0"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Glucose: 92 mg/dL [–99]"
+        },
+        {
+          "confidence": "0.91",
+          "text": "Glucose: 92 mg/dL [65–high]"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Unknown Marker 12 mg/dL [10–20]"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Glucose monitoring 92 mg/dL [65–99]"
         }
       ],
       "provenance": "synthetic"

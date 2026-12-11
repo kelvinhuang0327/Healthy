@@ -164,3 +164,15 @@ def test_golden_corpus_inequality_symbol_reference_cases_are_exact() -> None:
     # lone-glyph/unknown/narrative rejection guards.
     assert by_id["inequality-symbol-reference-ranges"]["exact_case"]
     assert by_id["chi-inequality-symbol-and-rejections"]["exact_case"]
+
+
+def test_golden_corpus_dash_variant_reference_cases_are_exact() -> None:
+    corpus = measure_module.load_corpus()
+    result = measure_module.measure(corpus)
+    by_id = {case["id"]: case for case in result["per_case"]}
+    # Phase 15 boundary coverage: dash-variant reference-range
+    # separators (en dash, spaced em dash, minus sign, labelled and
+    # bracketed forms) canonicalised to the hyphen form, Chinese rows,
+    # and lone-dash/unknown/narrative rejection guards.
+    assert by_id["dash-variant-reference-ranges"]["exact_case"]
+    assert by_id["chi-dash-variant-and-rejections"]["exact_case"]

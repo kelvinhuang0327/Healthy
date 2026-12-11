@@ -14,7 +14,7 @@ LOCAL_DATABASE_URL ?= sqlite+pysqlite:///$(LOCAL_DATABASE_PATH)
 LOCAL_ENV := HEALTHY_ENV=development HEALTHY_DATABASE_URL=$(LOCAL_DATABASE_URL) HEALTHY_COOKIE_SECURE=false HEALTHY_ALLOWED_ORIGINS=http://127.0.0.1:3000
 LOCAL_BACKUP_DIR ?= $(LOCAL_DATA_DIR)/backups
 
-.PHONY: help node-check install local local-db-up backup inspect-backup restore db-up db-down db-reset migrate migration-cycle openapi-check api-test api-lint api-typecheck web-typecheck web-lint web-build browser-test legacy-postgres-test focused test
+.PHONY: help node-check install local local-db-up backup inspect-backup restore db-up db-down db-reset migrate migration-cycle openapi-check api-test api-format api-lint api-typecheck web-typecheck web-lint web-build browser-test legacy-postgres-test focused test
 
 help:
 	@printf '%s\n' 'make install                       Install Python, Node, and Playwright dependencies.' 'make local                         Start Healthy on this machine only.' 'make backup                        Save a private SQLite backup (stop Healthy first).' 'make inspect-backup BACKUP=/path/file  Read-only check of backup encryption/permissions.' 'make restore BACKUP=/path/file    Validate and confirm a local restore (stop Healthy first).' 'make test                          Run the full verification suite (migration, lint, typecheck, API, OpenAPI, web, browser).' 'make focused                       Run API tests, OpenAPI check, web typecheck, and browser tests.' 'See README.md for data locations, backup/restore details, and known limitations.'
@@ -68,6 +68,10 @@ openapi-check:
 
 api-test:
 	$(TEST_ENV) uv run --extra report-ocr --extra legacy-postgres pytest tests/api
+
+api-format:
+	uv run ruff format apps/api tests/api scripts migrations
+	uv run ruff check --fix apps/api tests/api scripts migrations
 
 api-lint:
 	uv run ruff format --check apps/api tests/api scripts migrations

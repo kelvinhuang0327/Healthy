@@ -1,0 +1,17 @@
+# Runs the same ruff format and lint as `make api-lint` before each commit,
+# using the ruff version pinned in uv.lock. Enable with `pre-commit install`.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-format
+        name: ruff format (API)
+        entry: uv run ruff format
+        language: system
+        types: [python]
+        files: ^(apps/api|tests/api|scripts|migrations)/
+      - id: ruff-check
+        name: ruff check (API)
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+        files: ^(apps/api|tests/api|scripts|migrations)/

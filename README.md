@@ -98,6 +98,10 @@ API typecheck（mypy）、API 測試（pytest）、OpenAPI parity、
 Web typecheck、Web lint、Web production build、Playwright 瀏覽器測試。
 CI（`.github/workflows/ci.yml`）以單一 `verify` job 執行相同組成的步驟。
 
+推送前可先執行 `make api-format` 自動修正 ruff 格式（CI 的 API lint 會擋下格式差異）；
+或安裝 pre-commit 後執行 `pre-commit install`，每次 commit 前自動跑同一組 ruff 檢查
+（設定在 `.pre-commit-config.yaml`，使用 `uv.lock` 鎖定的 ruff 版本）。
+
 個別指令：`make api-test`、`make api-lint`、`make api-typecheck`、
 `make openapi-check`、`make web-typecheck`、`make web-lint`、
 `make web-build`、`make browser-test`、`make migration-cycle`。

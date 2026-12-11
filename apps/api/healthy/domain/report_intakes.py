@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v13"
+PARSER_VERSION = "report-intake-parser-v14"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -381,6 +381,18 @@ def _parse_candidate_value(value: str) -> tuple[Decimal | None, str | None, str 
     unit_tail = re.sub(
         r"^(\s*)([A-Za-zµμ]{1,2}) ([A-Za-z]{1,3})(?=/[A-Za-z])",
         r"\1\2\3",
+        unit_tail,
+    )
+    # Pressure units have no slash denominator to anchor on ("k Pa",
+    # "mm Hg", "m mHg"), so collapse only an exact, case-sensitive
+    # allowlist of split spellings whose second segment (Pa/Hg/mHg) is
+    # not a narrative word. Lowercase or other following words
+    # ("92 k high", "92 mm high", "5.3 k pa") are left untouched.
+    unit_tail = re.sub(
+        r"^(\s*)(?:(k) (Pa)|(mm) (Hg)|(m) (mHg))(?=\s|$)",
+        lambda match: (
+            match.group(1) + "".join(segment for segment in match.groups()[1:] if segment)
+        ),
         unit_tail,
     )
     unit_match = re.match(r"\s*([A-Za-z%µμ][A-Za-z0-9%µμ/.*^()\- ]{0,31}?)(?:\s|$)", unit_tail)

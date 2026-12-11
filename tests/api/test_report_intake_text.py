@@ -261,6 +261,40 @@ def test_partially_spaced_unit_non_single_prefix_is_collapsed() -> None:
     ]
 
 
+def test_spaced_pressure_unit_without_slash_is_collapsed_via_allowlist() -> None:
+    parsed = parse_extracted_text(
+        text=(
+            "Glucose: 5.3 k Pa\n"
+            "Glucose: 120 mm Hg\n"
+            "Glucose: 120 m mHg [90-120]\n"
+            "血糖：5.3 k Pa 【4.7-6.0】\n"
+            # A following narrative word is not part of the unit, and
+            # non-allowlisted spellings (lowercase second segment or a
+            # narrative word after a bare prefix) are not swallowed.
+            "Glucose: 5.3 k Pa high\n"
+            "Glucose: 92 k high\n"
+            "Glucose: 92 mm high\n"
+            "Glucose: 5.3 k pa"
+        ),
+        filename="synthetic.pdf",
+        extraction_method="digital_pdf",
+        page_count=1,
+    )
+    assert [
+        (item.code, item.value_numeric, item.unit, item.reference_range)
+        for item in parsed.observations
+    ] == [
+        ("GLUCOSE", Decimal("5.3"), "kPa", None),
+        ("GLUCOSE", Decimal("120"), "mmHg", None),
+        ("GLUCOSE", Decimal("120"), "mmHg", "90-120"),
+        ("GLUCOSE", Decimal("5.3"), "kPa", "4.7-6.0"),
+        ("GLUCOSE", Decimal("5.3"), "kPa", None),
+        ("GLUCOSE", Decimal("92"), "k", None),
+        ("GLUCOSE", Decimal("92"), "mm", None),
+        ("GLUCOSE", Decimal("5.3"), "k", None),
+    ]
+
+
 def test_unknown_chinese_or_mixed_labels_are_not_stripped_into_lab_codes() -> None:
     parsed = parse_extracted_text(
         text=(

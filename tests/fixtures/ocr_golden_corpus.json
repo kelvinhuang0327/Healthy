@@ -1,17 +1,17 @@
 {
   "baseline": {
-    "actual_candidates": 78,
-    "cases": 27,
+    "actual_candidates": 86,
+    "cases": 29,
     "exact_case_rate": 1.0,
-    "exact_cases": 27,
-    "expected_candidates": 78,
+    "exact_cases": 29,
+    "expected_candidates": 86,
     "f1": 1.0,
     "field_exact_rate": 1.0,
     "measured_on": "2026-12-11",
-    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 11: corpus grew from 25 to 27 synthetic cases covering partially spaced units whose first segment is not a single letter (mm ol/L, mE q/L, mm ol / L), Chinese rows, and narrative/unknown rejection guards. Probing showed such units were truncated (mm ol/L -> mm, mE q/L -> mE), so the parser now collapses a bounded two-segment unit only when the second segment is immediately followed by a slash denominator (parser v13); units without a denominator (k Pa) remain uncovered. Update deliberately when parser or corpus changes.",
+    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 12: corpus grew from 27 to 29 synthetic cases covering spaced pressure units without a slash denominator (k Pa, mm Hg, m mHg), Chinese rows, and narrative/unknown rejection guards. Probing showed such units were truncated (k Pa -> k, mm Hg -> mm, m mHg -> m), so the parser now collapses only an exact case-sensitive allowlist of split pressure-unit spellings (parser v14); lowercase or narrative following words (k pa, 92 k high, 92 mm high) remain uncollapsed. Update deliberately when parser or corpus changes.",
     "precision": 1.0,
     "recall": 1.0,
-    "true_positives": 78
+    "true_positives": 86
   },
   "cases": [
     {
@@ -1120,6 +1120,112 @@
         {
           "confidence": "0.90",
           "text": "Glucose monitoring 5.1 mm ol/L"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "kPa",
+          "value": "5.3"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mmHg",
+          "value": "120"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "90-120",
+          "unit": "mmHg",
+          "value": "120"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "kPa",
+          "value": "5.3"
+        }
+      ],
+      "id": "spaced-pressure-unit-no-slash",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.95",
+          "text": "Glucose: 5.3 k Pa"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Glucose: 120 mm Hg"
+        },
+        {
+          "confidence": "0.93",
+          "text": "Glucose: 120 m mHg [90-120]"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Glucose: 5.3 k Pa high"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "4.7-6.0",
+          "unit": "kPa",
+          "value": "5.3"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "k",
+          "value": "92"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mm",
+          "value": "92"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "k",
+          "value": "5.3"
+        }
+      ],
+      "id": "chi-spaced-pressure-unit-and-rejections",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.94",
+          "text": "血糖：5.3 k Pa 【4.7-6.0】"
+        },
+        {
+          "confidence": "0.93",
+          "text": "Glucose: 92 k high"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Glucose: 92 mm high"
+        },
+        {
+          "confidence": "0.91",
+          "text": "Glucose: 5.3 k pa"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Unknown Marker 12 k Pa [1-20]"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Glucose monitoring 5.3 k Pa"
         }
       ],
       "provenance": "synthetic"

@@ -390,8 +390,8 @@ def _parse_candidate_value(value: str) -> tuple[Decimal | None, str | None, str 
     # ("92 k high", "92 mm high", "5.3 k pa") are left untouched.
     unit_tail = re.sub(
         r"^(\s*)(?:(k) (Pa)|(mm) (Hg)|(m) (mHg))(?=\s|$)",
-        lambda match: match.group(1) + "".join(
-            segment for segment in match.groups()[1:] if segment
+        lambda match: (
+            match.group(1) + "".join(segment for segment in match.groups()[1:] if segment)
         ),
         unit_tail,
     )

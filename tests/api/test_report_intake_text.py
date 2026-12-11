@@ -165,6 +165,36 @@ def test_lenticular_bracket_reference_ranges() -> None:
     ]
 
 
+def test_spaced_unit_letters_are_collapsed_without_swallowing_narrative() -> None:
+    parsed = parse_extracted_text(
+        text=(
+            "Glucose: 92 m g/dL (65-99)\n"
+            "Uric Acid: 5.4 m g / d L [3.5-7.2]\n"
+            "Hemoglobin: 14 g/d L\n"
+            "Glucose: 5.1 m m o l/L\n"
+            "血糖：92 m g/dL 【65-99】\n"
+            # A following narrative word or flag is not part of the unit.
+            "Glucose: 92 m g/dL high\n"
+            "Glucose: 92 mg/dL H"
+        ),
+        filename="synthetic.pdf",
+        extraction_method="digital_pdf",
+        page_count=1,
+    )
+    assert [
+        (item.code, item.value_numeric, item.unit, item.reference_range)
+        for item in parsed.observations
+    ] == [
+        ("GLUCOSE", Decimal("92"), "mg/dL", "65-99"),
+        ("URIC_ACID", Decimal("5.4"), "mg/dL", "3.5-7.2"),
+        ("HEMOGLOBIN", Decimal("14"), "g/dL", None),
+        ("GLUCOSE", Decimal("5.1"), "mmol/L", None),
+        ("GLUCOSE", Decimal("92"), "mg/dL", "65-99"),
+        ("GLUCOSE", Decimal("92"), "mg/dL", None),
+        ("GLUCOSE", Decimal("92"), "mg/dL", None),
+    ]
+
+
 def test_unknown_chinese_or_mixed_labels_are_not_stripped_into_lab_codes() -> None:
     parsed = parse_extracted_text(
         text=(

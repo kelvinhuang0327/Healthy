@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v11"
+PARSER_VERSION = "report-intake-parser-v12"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -370,6 +370,16 @@ def _parse_candidate_value(value: str) -> tuple[Decimal | None, str | None, str 
     unit_tail = re.sub(
         r"/([A-Za-zµμ](?: [A-Za-zµμ]){1,3})(?=\s|$)",
         lambda match: "/" + match.group(1).replace(" ", ""),
+        unit_tail,
+    )
+    # OCR may also space only part of a unit ("m Eq/L", "m mol/L",
+    # "m IU/L"), where the segment after the single-letter prefix is not a
+    # single letter. Collapse that prefix only when the following bounded
+    # segment is immediately followed by a slash denominator, so a narrative
+    # word after a one-letter unit ("92 m high") is not swallowed.
+    unit_tail = re.sub(
+        r"^(\s*)([A-Za-zµμ]) ([A-Za-z]{2,3})(?=/[A-Za-z])",
+        r"\1\2\3",
         unit_tail,
     )
     unit_match = re.match(r"\s*([A-Za-z%µμ][A-Za-z0-9%µμ/.*^()\- ]{0,31}?)(?:\s|$)", unit_tail)

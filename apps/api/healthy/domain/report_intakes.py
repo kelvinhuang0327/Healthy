@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v21"
+PARSER_VERSION = "report-intake-parser-v22"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -280,6 +280,40 @@ _IGNORED_LABELS = {
 }
 
 
+# Character tables for reference ranges. OCR output and Chinese reports use
+# many spellings that NFKC does not fold to ASCII; each table lists every
+# accepted variant, so a new spelling is one more entry, not a new regex.
+#
+# Range separators that canonicalise to "-" between two numeric bounds:
+# tilde and wave dashes (~ 〜 〰 ∼ ⁓), dash variants (– — − ‒ ― ‐ ‑) and the
+# Chinese words 至/到. A lone leading/trailing separator ("[~99]", "[65至]",
+# "[–99]", "[65–high]") is not a range and stays rejected by the shape check.
+_RANGE_SEPARATORS = "~〜〰∼⁓–—−‒―‐‑至到"
+# Single-glyph inequality bounds that canonicalise to "<="/">="; a lone glyph
+# with no numeric bound ("[≤]", "[≤high]") still fails the shape check.
+_INEQUALITY_GLYPHS = {"≤": "<=", "≦": "<=", "⩽": "<=", "≥": ">=", "≧": ">=", "⩾": ">="}
+# Bracket pairs that may hold a reference range (fullwidth brackets reach here
+# as ASCII via NFKC). Only reference-shaped contents count, so bracketed flags
+# are not mistaken for ranges. Parentheses are handled separately because
+# their contents are always dropped from the value text.
+_REFERENCE_BRACKETS = (("[", "]"), ("【", "】"), ("〔", "〕"), ("〖", "〗"), ("〘", "〙"))
+
+_RANGE_SEPARATOR_RE = re.compile(
+    r"(?<=\d)\s*[" + re.escape(_RANGE_SEPARATORS) + r"]\s*(?=[<>]?-?\d)"
+)
+_BRACKETED_REFERENCE_PATTERN = "|".join(
+    re.escape(opening) + "([^" + re.escape(closing) + "]{1,128})" + re.escape(closing)
+    for opening, closing in _REFERENCE_BRACKETS
+)
+_PARENTHETICAL_PATTERN = r"\(([^)]{1,128})\)"
+_GROUPED_REFERENCE_RE = re.compile(_PARENTHETICAL_PATTERN + "|" + _BRACKETED_REFERENCE_PATTERN)
+_BRACKETED_REFERENCE_RE = re.compile(_BRACKETED_REFERENCE_PATTERN)
+
+
+def _matched_group(match: re.Match[str]) -> str:
+    return next(group for group in match.groups() if group is not None)
+
+
 def _clean_reference(value: str) -> str | None:
     cleaned = re.sub(r"\s+", " ", value.strip())
     cleaned = re.sub(
@@ -288,35 +322,13 @@ def _clean_reference(value: str) -> str | None:
         cleaned,
         flags=re.IGNORECASE,
     ).strip()
+    for glyph, ascii_form in _INEQUALITY_GLYPHS.items():
+        cleaned = cleaned.replace(glyph, ascii_form)
     # OCR spacing inside a range ("[ 65 - 99 ]", "[ < 6.5 ]") canonicalises to
     # the same form as the compact spelling instead of a distinct string.
-    # A tilde range separator ("65~99", fullwidth "65～99" via NFKC, common
-    # in Chinese reports) canonicalises to the hyphen form as well; a lone
-    # leading/trailing tilde ("[~99]", "[65~]") is not a range and stays
-    # rejected by the shape check below. The wave dash ("65〜99",
-    # U+301C, also common in Chinese reports and not folded by NFKC,
-    # unlike the fullwidth tilde) is the same separator and follows the
-    # same rule; a lone "[〜99]"/"[65〜]" stays rejected.
-    # Single-glyph inequality bounds ("≤6.0", "≥65", and the CJK variants
-    # "≦"/"≧", none of which NFKC folds) canonicalise to the ASCII
-    # "<="/">=" form; a lone glyph with no numeric bound ("[≤]",
-    # "[≤high]") still fails the shape check below.
-    cleaned = cleaned.replace("≤", "<=").replace("≦", "<=").replace("≥", ">=").replace("≧", ">=")
     cleaned = re.sub(r"^([<>]=?)\s+", r"\1", cleaned)
     cleaned = re.sub(r"(?<=\d)\s*-\s*(?=[<>]?\d)", "-", cleaned)
-    cleaned = re.sub(r"(?<=\d)\s*[~〜]\s*(?=[<>]?-?\d)", "-", cleaned)
-    # The Chinese range separators "至"/"到" ("65至99", spaced "65 至 99",
-    # "65到99", spaced "65 到 99", common in Chinese reports) are the same
-    # separator and follow the same rule; a lone leading/trailing
-    # "至"/"到" ("[至99]", "[65至high]", "[到99]", "[65到high]") stays
-    # rejected by the shape check below.
-    cleaned = re.sub(r"(?<=\d)\s*[至到]\s*(?=[<>]?-?\d)", "-", cleaned)
-    # Dash-variant range separators (en dash "65–99", em dash "65—99",
-    # minus sign "65−99", none of which NFKC folds) canonicalise to the
-    # hyphen form; the en dash previously survived as a distinct string
-    # and the others were dropped. A lone leading/trailing dash
-    # ("[–99]", "[65–]") is not a range and stays rejected below.
-    cleaned = re.sub(r"(?<=\d)\s*[–—−]\s*(?=[<>]?-?\d)", "-", cleaned)
+    cleaned = _RANGE_SEPARATOR_RE.sub("-", cleaned)
     return cleaned[:128] if _REFERENCE_SHAPE_RE.fullmatch(cleaned) else None
 
 
@@ -327,32 +339,17 @@ def _reference_from_value(value: str) -> str | None:
         if reference:
             return reference
 
-    # Reference ranges appear in parentheses, square brackets (fullwidth
-    # brackets reach here as ASCII via NFKC), lenticular brackets
-    # (U+3010/U+3011, common in Chinese reports and not folded by NFKC),
-    # or tortoise-shell brackets (U+3014/U+3015, likewise not folded);
-    # only reference-shaped contents count, so bracketed flags are not
-    # mistaken for ranges.
-    for grouped in re.finditer(
-        r"\(([^)]{1,128})\)|\[([^\]]{1,128})\]|【([^】]{1,128})】|〔([^〕]{1,128})〕", value
-    ):
-        reference = _clean_reference(
-            grouped.group(1) or grouped.group(2) or grouped.group(3) or grouped.group(4)
-        )
+    for grouped in _GROUPED_REFERENCE_RE.finditer(value):
+        reference = _clean_reference(_matched_group(grouped))
         if reference:
             return reference
     return None
 
 
 def _remove_reference_text(value: str) -> str:
-    without_parenthetical = re.sub(r"\([^)]{1,128}\)", "", value)
-    without_bracketed = re.sub(
-        r"\[([^\]]{1,128})\]|【([^】]{1,128})】|〔([^〕]{1,128})〕",
-        lambda match: (
-            ""
-            if _clean_reference(match.group(1) or match.group(2) or match.group(3))
-            else match.group(0)
-        ),
+    without_parenthetical = re.sub(_PARENTHETICAL_PATTERN, "", value)
+    without_bracketed = _BRACKETED_REFERENCE_RE.sub(
+        lambda match: "" if _clean_reference(_matched_group(match)) else match.group(0),
         without_parenthetical,
     )
     without_explicit = _EXPLICIT_REFERENCE_RE.sub("", without_bracketed)

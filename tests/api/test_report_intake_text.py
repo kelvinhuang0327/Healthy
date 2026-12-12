@@ -539,3 +539,48 @@ def test_unknown_chinese_or_mixed_labels_are_not_stripped_into_lab_codes() -> No
     )
     assert [item.code for item in parsed.observations] == ["GLUCOSE", "GPT_COMMENTS"]
     assert parsed.observations[0].parser_provenance == "digital_pdf:line-5"
+
+
+_TABLE_SEPARATORS = ["-", "~", "〜", "〰", "∼", "⁓", "–", "—", "−", "‒", "―", "‐", "‑", "至", "到"]
+_TABLE_BRACKETS = [("(", ")"), ("[", "]"), ("【", "】"), ("〔", "〕"), ("〖", "〗"), ("〘", "〙")]
+
+
+def _glucose_reference(value_text: str) -> str | None:
+    parsed = parse_extracted_text(
+        text=f"Glucose: 92 mg/dL {value_text}",
+        filename="synthetic.pdf",
+        extraction_method="digital_pdf",
+        page_count=1,
+    )
+    [observation] = parsed.observations
+    assert (observation.code, observation.value_numeric, observation.unit) == (
+        "GLUCOSE",
+        Decimal("92"),
+        "mg/dL",
+    )
+    return observation.reference_range
+
+
+@pytest.mark.parametrize("separator", _TABLE_SEPARATORS)
+@pytest.mark.parametrize(("opening", "closing"), _TABLE_BRACKETS)
+@pytest.mark.parametrize("spacing", ["", " "])
+def test_every_separator_and_bracket_canonicalises_to_one_range(
+    separator: str, opening: str, closing: str, spacing: str
+) -> None:
+    text = f"{opening}65{spacing}{separator}{spacing}99{closing}"
+    assert _glucose_reference(text) == "65-99"
+
+
+@pytest.mark.parametrize("separator", _TABLE_SEPARATORS)
+@pytest.mark.parametrize("value_text", ["[{sep}99]", "[65{sep}]", "[65{sep}high]"])
+def test_lone_separator_is_not_a_reference_range(separator: str, value_text: str) -> None:
+    assert _glucose_reference(value_text.format(sep=separator)) is None
+
+
+@pytest.mark.parametrize(
+    ("glyph", "ascii_form"),
+    [("≤", "<="), ("≦", "<="), ("⩽", "<="), ("≥", ">="), ("≧", ">="), ("⩾", ">=")],
+)
+def test_every_inequality_glyph_canonicalises(glyph: str, ascii_form: str) -> None:
+    assert _glucose_reference(f"[{glyph} 6.0]") == f"{ascii_form}6.0"
+    assert _glucose_reference(f"[{glyph}]") is None

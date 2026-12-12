@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v19"
+PARSER_VERSION = "report-intake-parser-v21"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -305,11 +305,12 @@ def _clean_reference(value: str) -> str | None:
     cleaned = re.sub(r"^([<>]=?)\s+", r"\1", cleaned)
     cleaned = re.sub(r"(?<=\d)\s*-\s*(?=[<>]?\d)", "-", cleaned)
     cleaned = re.sub(r"(?<=\d)\s*[~〜]\s*(?=[<>]?-?\d)", "-", cleaned)
-    # The Chinese range separator "至" ("65至99", spaced "65 至 99", common
-    # in Chinese reports) is the same separator and follows the same rule;
-    # a lone leading/trailing "至" ("[至99]", "[65至high]") stays rejected
-    # by the shape check below.
-    cleaned = re.sub(r"(?<=\d)\s*至\s*(?=[<>]?-?\d)", "-", cleaned)
+    # The Chinese range separators "至"/"到" ("65至99", spaced "65 至 99",
+    # "65到99", spaced "65 到 99", common in Chinese reports) are the same
+    # separator and follow the same rule; a lone leading/trailing
+    # "至"/"到" ("[至99]", "[65至high]", "[到99]", "[65到high]") stays
+    # rejected by the shape check below.
+    cleaned = re.sub(r"(?<=\d)\s*[至到]\s*(?=[<>]?-?\d)", "-", cleaned)
     # Dash-variant range separators (en dash "65–99", em dash "65—99",
     # minus sign "65−99", none of which NFKC folds) canonicalise to the
     # hyphen form; the en dash previously survived as a distinct string
@@ -327,12 +328,17 @@ def _reference_from_value(value: str) -> str | None:
             return reference
 
     # Reference ranges appear in parentheses, square brackets (fullwidth
-    # brackets reach here as ASCII via NFKC), or lenticular brackets
-    # (U+3010/U+3011, common in Chinese reports and not folded by NFKC);
+    # brackets reach here as ASCII via NFKC), lenticular brackets
+    # (U+3010/U+3011, common in Chinese reports and not folded by NFKC),
+    # or tortoise-shell brackets (U+3014/U+3015, likewise not folded);
     # only reference-shaped contents count, so bracketed flags are not
     # mistaken for ranges.
-    for grouped in re.finditer(r"\(([^)]{1,128})\)|\[([^\]]{1,128})\]|【([^】]{1,128})】", value):
-        reference = _clean_reference(grouped.group(1) or grouped.group(2) or grouped.group(3))
+    for grouped in re.finditer(
+        r"\(([^)]{1,128})\)|\[([^\]]{1,128})\]|【([^】]{1,128})】|〔([^〕]{1,128})〕", value
+    ):
+        reference = _clean_reference(
+            grouped.group(1) or grouped.group(2) or grouped.group(3) or grouped.group(4)
+        )
         if reference:
             return reference
     return None
@@ -341,8 +347,12 @@ def _reference_from_value(value: str) -> str | None:
 def _remove_reference_text(value: str) -> str:
     without_parenthetical = re.sub(r"\([^)]{1,128}\)", "", value)
     without_bracketed = re.sub(
-        r"\[([^\]]{1,128})\]|【([^】]{1,128})】",
-        lambda match: "" if _clean_reference(match.group(1) or match.group(2)) else match.group(0),
+        r"\[([^\]]{1,128})\]|【([^】]{1,128})】|〔([^〕]{1,128})〕",
+        lambda match: (
+            ""
+            if _clean_reference(match.group(1) or match.group(2) or match.group(3))
+            else match.group(0)
+        ),
         without_parenthetical,
     )
     without_explicit = _EXPLICIT_REFERENCE_RE.sub("", without_bracketed)

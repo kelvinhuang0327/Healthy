@@ -462,6 +462,67 @@ def test_zhi_reference_range_separators_are_canonicalised() -> None:
     ]
 
 
+def test_dao_reference_range_separators_are_canonicalised() -> None:
+    parsed = parse_extracted_text(
+        text=(
+            "Glucose: 92 mg/dL [65到99]\n"
+            "Glucose: 92 mg/dL [65 到 99]\n"
+            "Uric Acid: 5.5 mg/dL reference: 3.5到7.2\n"
+            "Glucose: 92 mg/dL (65到99)\n"
+            "血糖：92 mg/dL 【65到99】\n"
+            "糖化血色素：5.6 % 參考範圍：4.0到6.0\n"
+            # A lone leading/trailing dao is not a reference range,
+            # and a following narrative word is not swallowed either.
+            "Glucose: 92 mg/dL [到99]\n"
+            "Glucose: 92 mg/dL [65到high]"
+        ),
+        filename="synthetic.pdf",
+        extraction_method="digital_pdf",
+        page_count=1,
+    )
+    assert [
+        (item.code, item.value_numeric, item.unit, item.reference_range)
+        for item in parsed.observations
+    ] == [
+        ("GLUCOSE", Decimal("92"), "mg/dL", "65-99"),
+        ("GLUCOSE", Decimal("92"), "mg/dL", "65-99"),
+        ("URIC_ACID", Decimal("5.5"), "mg/dL", "3.5-7.2"),
+        ("GLUCOSE", Decimal("92"), "mg/dL", "65-99"),
+        ("GLUCOSE", Decimal("92"), "mg/dL", "65-99"),
+        ("HEMOGLOBIN_A1C", Decimal("5.6"), "%", "4.0-6.0"),
+        ("GLUCOSE", Decimal("92"), "mg/dL", None),
+        ("GLUCOSE", Decimal("92"), "mg/dL", None),
+    ]
+
+
+def test_tortoise_shell_bracket_reference_ranges() -> None:
+    parsed = parse_extracted_text(
+        text=(
+            "Glucose: 92 mg/dL 〔65-99〕\n"
+            "Uric Acid: 5.4 mg/dL 〔 3.5 - 7.2 〕\n"
+            "HbA1c: 5.8 % 〔< 6.5〕\n"
+            "Total Cholesterol: 180 mg/dL reference: 〔125-200〕\n"
+            "血糖：92 mg/dL 〔65-99〕\n"
+            "Glucose: 92 mg/dL 〔H〕"
+        ),
+        filename="synthetic.pdf",
+        extraction_method="digital_pdf",
+        page_count=1,
+    )
+    assert [
+        (item.code, item.value_numeric, item.unit, item.reference_range)
+        for item in parsed.observations
+    ] == [
+        ("GLUCOSE", Decimal("92"), "mg/dL", "65-99"),
+        ("URIC_ACID", Decimal("5.4"), "mg/dL", "3.5-7.2"),
+        ("HEMOGLOBIN_A1C", Decimal("5.8"), "%", "<6.5"),
+        ("TOTAL_CHOLESTEROL", Decimal("180"), "mg/dL", "125-200"),
+        ("GLUCOSE", Decimal("92"), "mg/dL", "65-99"),
+        # A tortoise-shell-bracketed flag is not a reference range.
+        ("GLUCOSE", Decimal("92"), "mg/dL", None),
+    ]
+
+
 def test_unknown_chinese_or_mixed_labels_are_not_stripped_into_lab_codes() -> None:
     parsed = parse_extracted_text(
         text=(

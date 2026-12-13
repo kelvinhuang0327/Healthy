@@ -9,3 +9,24 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+
+  # Groups every npm bump (incl. workspaces, from the root lockfile) into a
+  # single weekly PR instead of one PR per package.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      npm:
+        patterns: ["*"]
+
+  # Same for the uv-managed Python project (pyproject.toml + uv.lock).
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      uv:
+        patterns: ["*"]

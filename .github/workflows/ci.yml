@@ -100,3 +100,8 @@ jobs:
 
       - name: Browser P0 flow
         run: make browser-test HEALTHY_TEST_FIXTURE_DIR="$RUNNER_TEMP/healthy-ci-test-fixtures" HEALTHY_TEST_RETRY_MODEL_SOURCE="$HEALTHY_OCR_TESSDATA_DIR"
+
+      - name: Tests must not change the working tree
+        run: |
+          git status --porcelain
+          test -z "$(git status --porcelain)"

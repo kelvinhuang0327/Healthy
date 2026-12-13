@@ -9,21 +9,6 @@ const databaseUrl =
 export default defineConfig({
   testDir: ".",
   outputDir: process.env.HEALTHY_PLAYWRIGHT_OUTPUT_DIR ?? "test-results",
-  testMatch: [
-    "identity.spec.ts",
-    "account_summary.spec.ts",
-    "health_metrics.spec.ts",
-    "symptom_logs.spec.ts",
-    "health_actions.spec.ts",
-    "health_assistant_today.spec.ts",
-    "health_reports.spec.ts",
-    "health_report_intakes.spec.ts",
-    "report_intake_retry.spec.ts",
-    "health_history.spec.ts",
-    "health_analytics.spec.ts",
-    "height_profile.spec.ts",
-  ],
-
   fullyParallel: false,
   workers: 1,
   retries: 0,

@@ -9,9 +9,12 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   # Groups every npm bump (incl. workspaces, from the root lockfile) into a
-  # single weekly PR instead of one PR per package.
+  # single weekly PR instead of one PR per package. Groups take only
+  # minor/patch: each major comes as its own PR, so one breaking major
+  # cannot turn the whole group red.
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -20,6 +23,7 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
 
   # Same for the uv-managed Python project (pyproject.toml + uv.lock).
   - package-ecosystem: uv
@@ -30,3 +34,4 @@ updates:
     groups:
       uv:
         patterns: ["*"]
+        update-types: ["minor", "patch"]

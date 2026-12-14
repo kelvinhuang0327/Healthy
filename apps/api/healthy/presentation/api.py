@@ -1696,12 +1696,12 @@ def import_health_report(
         )
     except reports_domain.InvalidReportSchemaError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
     except services.HealthReportIntegrityError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Health report data violated system integrity rules.",
         ) from exc
 

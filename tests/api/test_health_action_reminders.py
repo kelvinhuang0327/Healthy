@@ -260,7 +260,7 @@ def test_due_get_is_owned_zero_write_and_suppresses_completed_actions(client: Te
                             HealthAction.status,
                             HealthAction.updated_at,
                         ).order_by(HealthAction.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
@@ -269,7 +269,7 @@ def test_due_get_is_owned_zero_write_and_suppresses_completed_actions(client: Te
                             HealthActionReminder.last_acknowledged_local_date,
                             HealthActionReminder.updated_at,
                         ).order_by(HealthActionReminder.id)
-                    ).tuples()
+                    )
                 ),
             )
 

@@ -45,9 +45,7 @@ def test_repeated_gets_do_not_write_or_refresh(client: TestClient) -> None:
     def snapshot() -> tuple[int, int, int, list[tuple[object, datetime]], list[object]]:
         with next(database.sessions()) as database_session:
             person_times = list(
-                database_session.execute(
-                    select(Person.id, Person.updated_at).order_by(Person.id)
-                ).tuples()
+                database_session.execute(select(Person.id, Person.updated_at).order_by(Person.id))
             )
             session_expiry = list(
                 database_session.scalars(

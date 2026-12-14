@@ -414,14 +414,14 @@ def test_history_get_is_zero_write_and_does_not_change_today_semantics(
                 list(
                     database_session.execute(
                         select(Person.id, Person.updated_at).order_by(Person.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
                         select(SessionRecord.id, SessionRecord.expires_at).order_by(
                             SessionRecord.id
                         )
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
@@ -431,7 +431,7 @@ def test_history_get_is_zero_write_and_does_not_change_today_semantics(
                             HealthAction.completed_at,
                             HealthAction.updated_at,
                         ).order_by(HealthAction.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
@@ -441,7 +441,7 @@ def test_history_get_is_zero_write_and_does_not_change_today_semantics(
                             HealthActionOutcome.observed_at,
                             HealthActionOutcome.created_at,
                         ).order_by(HealthActionOutcome.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
@@ -451,7 +451,7 @@ def test_history_get_is_zero_write_and_does_not_change_today_semantics(
                             HealthMetric.created_at,
                             HealthMetric.heart_rate_bpm,
                         ).order_by(HealthMetric.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
@@ -461,7 +461,7 @@ def test_history_get_is_zero_write_and_does_not_change_today_semantics(
                             SymptomLog.created_at,
                             SymptomLog.symptom,
                         ).order_by(SymptomLog.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
@@ -470,7 +470,7 @@ def test_history_get_is_zero_write_and_does_not_change_today_semantics(
                             HealthReportModel.status,
                             HealthReportModel.confirmed_at,
                         ).order_by(HealthReportModel.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
@@ -479,7 +479,7 @@ def test_history_get_is_zero_write_and_does_not_change_today_semantics(
                             HealthReportObservationModel.observed_at,
                             HealthReportObservationModel.created_at,
                         ).order_by(HealthReportObservationModel.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
@@ -489,7 +489,7 @@ def test_history_get_is_zero_write_and_does_not_change_today_semantics(
                             HealthActionOutcome.observed_at,
                             HealthActionOutcome.created_at,
                         ).order_by(HealthActionOutcome.id)
-                    ).tuples()
+                    )
                 ),
             )
 

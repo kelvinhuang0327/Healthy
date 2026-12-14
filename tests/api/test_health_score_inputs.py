@@ -455,7 +455,7 @@ def test_application_read_uses_confirmed_person_scope_and_zero_writes(client: Te
                 list(
                     database_session.execute(
                         select(Person.id, Person.updated_at).order_by(Person.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
@@ -464,7 +464,7 @@ def test_application_read_uses_confirmed_person_scope_and_zero_writes(client: Te
                             HealthReportModel.status,
                             HealthReportModel.confirmed_at,
                         ).order_by(HealthReportModel.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
@@ -472,7 +472,7 @@ def test_application_read_uses_confirmed_person_scope_and_zero_writes(client: Te
                             HealthReportObservationModel.id,
                             HealthReportObservationModel.created_at,
                         ).order_by(HealthReportObservationModel.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
@@ -482,7 +482,7 @@ def test_application_read_uses_confirmed_person_scope_and_zero_writes(client: Te
                             SymptomLog.estimated_duration_days,
                             SymptomLog.created_at,
                         ).order_by(SymptomLog.id)
-                    ).tuples()
+                    )
                 ),
             )
 

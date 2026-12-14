@@ -185,14 +185,8 @@ def test_insights_get_is_zero_write_and_pending_reports_are_ignored(client: Test
     def snapshot() -> tuple[list[tuple[object, ...]], ...]:
         with Session(database.engine) as database_session:
             return (
-                list(
-                    database_session.execute(
-                        select(HealthMetric.id, HealthMetric.created_at)
-                    ).tuples()
-                ),
-                list(
-                    database_session.execute(select(SymptomLog.id, SymptomLog.created_at)).tuples()
-                ),
+                list(database_session.execute(select(HealthMetric.id, HealthMetric.created_at))),
+                list(database_session.execute(select(SymptomLog.id, SymptomLog.created_at))),
                 list(
                     database_session.execute(
                         select(
@@ -200,9 +194,9 @@ def test_insights_get_is_zero_write_and_pending_reports_are_ignored(client: Test
                             HealthReportModel.status,
                             HealthReportModel.confirmed_at,
                         )
-                    ).tuples()
+                    )
                 ),
-                list(database_session.execute(select(HealthReportObservationModel.id)).tuples()),
+                list(database_session.execute(select(HealthReportObservationModel.id))),
             )
 
     before = snapshot()

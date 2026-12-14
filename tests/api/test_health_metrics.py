@@ -414,7 +414,7 @@ def test_repeated_gets_do_not_write_health_metrics(client: TestClient) -> None:
                         HealthMetric.heart_rate_bpm,
                         HealthMetric.steps,
                     ).order_by(HealthMetric.id)
-                ).tuples()
+                )
             )
             count = database_session.scalar(select(func.count()).select_from(HealthMetric)) or 0
             return count, rows

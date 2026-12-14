@@ -6,7 +6,7 @@ from conftest import DATABASE_URL, ORIGIN, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.infrastructure.database import Database
 from healthy.infrastructure.models import HealthMetric, Person
-from httpx import Response
+from httpx2 import Response
 from sqlalchemy import select
 
 
@@ -146,12 +146,12 @@ def test_analytics_get_is_zero_write(client: TestClient) -> None:
                 list(
                     database_session.execute(
                         select(Person.id, Person.updated_at).order_by(Person.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
                         select(HealthMetric.id, HealthMetric.created_at).order_by(HealthMetric.id)
-                    ).tuples()
+                    )
                 ),
             )
 

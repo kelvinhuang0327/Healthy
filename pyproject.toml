@@ -4,33 +4,33 @@ version = "0.1.0"
 description = "Healthy modular monolith identity foundation"
 requires-python = ">=3.14,<3.15"
 dependencies = [
-  "alembic==1.18.5",
-  "email-validator==2.3.0",
-  "fastapi==0.139.2",
-  "pillow==12.3.0",
-  "pwdlib[argon2]==0.3.0",
-  "pydantic==2.13.4",
-  "pypdf==6.18.0",
+  "alembic==1.20.1",
+  "email-validator==2.4.0",
+  "fastapi==0.166.0",
+  "pillow==13.0.0",
+  "pwdlib[argon2]==0.4.2",
+  "pydantic==2.14.4",
+  "pypdf==7.3.1",
   "pytesseract==0.3.13",
-  "python-multipart==0.0.32",
-  "sqlalchemy==2.0.51",
-  "uvicorn==0.51.0",
+  "python-multipart==0.0.34",
+  "sqlalchemy==2.1.10",
+  "uvicorn==0.56.0",
 ]
 
 [project.optional-dependencies]
 report-ocr = [
-  "pypdfium2==5.14.0",
+  "pypdfium2==5.15.2",
 ]
 legacy-postgres = [
-  "psycopg[binary]==3.3.4",
+  "psycopg[binary]==3.3.10",
 ]
 
 [dependency-groups]
 dev = [
-  "httpx==0.28.1",
-  "mypy==2.3.0",
-  "pytest==9.1.1",
-  "ruff==0.15.22",
+  "httpx==0.29.0",
+  "mypy==2.4.1",
+  "pytest==9.2.0",
+  "ruff==0.17.6",
 ]
 
 [tool.uv]

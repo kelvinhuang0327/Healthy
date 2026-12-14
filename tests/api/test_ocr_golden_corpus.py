@@ -223,3 +223,14 @@ def test_golden_corpus_tortoise_shell_bracket_cases_are_exact() -> None:
     # Chinese rows, and flag/unknown/narrative rejection guards.
     assert by_id["tortoise-shell-bracket-reference-ranges"]["exact_case"]
     assert by_id["chi-tortoise-shell-and-rejections"]["exact_case"]
+
+
+def test_golden_corpus_double_angle_bracket_cases_are_exact() -> None:
+    corpus = measure_module.load_corpus()
+    result = measure_module.measure(corpus)
+    by_id = {case["id"]: case for case in result["per_case"]}
+    # Phase 20 boundary coverage: double angle bracket (U+300A/U+300B)
+    # reference ranges (compact, spaced, inequality and labelled forms),
+    # Chinese rows, and flag/unknown/narrative rejection guards.
+    assert by_id["double-angle-bracket-reference-ranges"]["exact_case"]
+    assert by_id["chi-double-angle-bracket-and-rejections"]["exact_case"]

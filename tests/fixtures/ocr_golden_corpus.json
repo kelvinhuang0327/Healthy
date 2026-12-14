@@ -1,17 +1,17 @@
 {
   "baseline": {
-    "actual_candidates": 142,
-    "cases": 43,
+    "actual_candidates": 150,
+    "cases": 45,
     "exact_case_rate": 1.0,
-    "exact_cases": 43,
-    "expected_candidates": 142,
+    "exact_cases": 45,
+    "expected_candidates": 150,
     "f1": 1.0,
     "field_exact_rate": 1.0,
-    "measured_on": "2026-12-11",
-    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 19: corpus grew from 41 to 43 synthetic cases covering tortoise-shell bracket (U+3014/U+3015) reference ranges (compact, spaced, inequality and labelled forms), Chinese rows, and flag/unknown/narrative rejection guards. Probing showed tortoise-shell-bracketed ranges were dropped entirely (reference_range None; NFKC does not fold U+3014/U+3015, unlike fullwidth brackets), so the parser now accepts reference-shaped tortoise-shell groups like lenticular brackets (parser v21); a bracketed flag (〔H〕) remains rejected. Update deliberately when parser or corpus changes.",
+    "measured_on": "2026-12-14",
+    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 20 (redone on latest main, parser v23): corpus grew from 43 to 45 synthetic cases covering double angle bracket (U+300A/U+300B) reference ranges (compact, spaced, inequality and labelled forms), Chinese rows, and flag/unknown/narrative rejection guards. Main parser v22 had no double angle bracket entry, so double-angle-bracketed ranges were dropped entirely (reference_range None; NFKC does not fold U+300A/U+300B, unlike fullwidth brackets); the parser now accepts reference-shaped double angle groups via the bracket table like tortoise-shell brackets (parser v23); a bracketed flag (《H》) remains rejected. Update deliberately when parser or corpus changes.",
     "precision": 1.0,
     "recall": 1.0,
-    "true_positives": 142
+    "true_positives": 150
   },
   "cases": [
     {
@@ -1968,6 +1968,112 @@
         {
           "confidence": "0.90",
           "text": "Glucose monitoring 92 mg/dL 〔65-99〕"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": "3.5-7.2",
+          "unit": "mg/dL",
+          "value": "5.4"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": "<6.5",
+          "unit": "%",
+          "value": "5.8"
+        },
+        {
+          "code": "TOTAL_CHOLESTEROL",
+          "reference_range": "125-200",
+          "unit": "mg/dL",
+          "value": "180"
+        }
+      ],
+      "id": "double-angle-bracket-reference-ranges",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.95",
+          "text": "Glucose: 92 mg/dL 《65-99》"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Uric Acid: 5.4 mg/dL 《 3.5 - 7.2 》"
+        },
+        {
+          "confidence": "0.93",
+          "text": "HbA1c: 5.8 % 《< 6.5》"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Total Cholesterol: 180 mg/dL reference: 《125-200》"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": "4.0-6.0",
+          "unit": "%",
+          "value": "5.6"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": null,
+          "unit": "mg/dL",
+          "value": "92"
+        }
+      ],
+      "id": "chi-double-angle-bracket-and-rejections",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.94",
+          "text": "血糖：92 mg/dL 《65-99》"
+        },
+        {
+          "confidence": "0.93",
+          "text": "糖化血色素：5.6 % 參考範圍：《4.0-6.0》"
+        },
+        {
+          "confidence": "0.92",
+          "text": "Glucose: 92 mg/dL 《H》"
+        },
+        {
+          "confidence": "0.91",
+          "text": "Glucose: 92 mg/dL 《65-high》"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Unknown Marker 12 mg/dL 《10-20》"
+        },
+        {
+          "confidence": "0.90",
+          "text": "Glucose monitoring 92 mg/dL 《65-99》"
         }
       ],
       "provenance": "synthetic"

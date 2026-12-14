@@ -25,7 +25,7 @@ from pytesseract import Output
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_CANDIDATE_COUNT = 100
-PARSER_VERSION = "report-intake-parser-v22"
+PARSER_VERSION = "report-intake-parser-v23"
 MAX_REPORT_PAGES = 10
 MAX_PAGE_PIXELS = 8_000_000
 MAX_TOTAL_PDF_PIXELS = 40_000_000
@@ -296,7 +296,14 @@ _INEQUALITY_GLYPHS = {"≤": "<=", "≦": "<=", "⩽": "<=", "≥": ">=", "≧":
 # as ASCII via NFKC). Only reference-shaped contents count, so bracketed flags
 # are not mistaken for ranges. Parentheses are handled separately because
 # their contents are always dropped from the value text.
-_REFERENCE_BRACKETS = (("[", "]"), ("【", "】"), ("〔", "〕"), ("〖", "〗"), ("〘", "〙"))
+_REFERENCE_BRACKETS = (
+    ("[", "]"),
+    ("【", "】"),
+    ("〔", "〕"),
+    ("〖", "〗"),
+    ("〘", "〙"),
+    ("《", "》"),
+)
 
 _RANGE_SEPARATOR_RE = re.compile(
     r"(?<=\d)\s*[" + re.escape(_RANGE_SEPARATORS) + r"]\s*(?=[<>]?-?\d)"

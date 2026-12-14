@@ -14,7 +14,7 @@
     "test:browser": "playwright test --config tests/browser/playwright.config.ts"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2"
+    "@playwright/test": "1.66.0"
   },
   "overrides": {
     "postcss": {

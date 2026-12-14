@@ -83,11 +83,11 @@ def _multi_page_pdf(*pages: bytes) -> bytes:
 def _mixed_page_pdf(
     digital_lines: tuple[str, ...], scanned_lines: tuple[str, ...], font_path: Path
 ) -> bytes:
-    digital_page = PdfReader(BytesIO(_digital_pdf(digital_lines))).pages[0]
-    scanned_page = PdfReader(BytesIO(_scanned_pdf(scanned_lines, font_path))).pages[0]
-    digital_page.merge_page(scanned_page)
+    # pypdf 7 only merges into pages that already belong to a writer.
     writer = PdfWriter()
-    writer.add_page(digital_page)
+    writer.append(BytesIO(_digital_pdf(digital_lines)))
+    scanned_page = PdfReader(BytesIO(_scanned_pdf(scanned_lines, font_path))).pages[0]
+    writer.pages[0].merge_page(scanned_page)
     output = BytesIO()
     writer.write(output)
     return output.getvalue()

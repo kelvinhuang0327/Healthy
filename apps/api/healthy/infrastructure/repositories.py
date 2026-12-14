@@ -679,7 +679,7 @@ class NotificationDeliveryRepository:
             )
             .order_by(HealthActionReminder.id)
         )
-        return list(database_session.execute(statement).tuples())
+        return list(database_session.execute(statement))
 
     @staticmethod
     def create_pending_if_absent(
@@ -751,7 +751,7 @@ class NotificationDeliveryRepository:
             .join(Account, Account.id == Person.owner_account_id)
             .where(NotificationDelivery.id == delivery_id)
         )
-        row = database_session.execute(statement).tuples().one_or_none()
+        row = database_session.execute(statement).one_or_none()
         return row if row is not None else None
 
     @staticmethod

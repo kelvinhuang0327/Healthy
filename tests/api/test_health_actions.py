@@ -324,19 +324,19 @@ def test_repeated_gets_produce_zero_database_writes(client: TestClient) -> None:
                 list(
                     database_session.execute(
                         select(Account.id, Account.updated_at).order_by(Account.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
                         select(Person.id, Person.updated_at).order_by(Person.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
                         select(SessionRecord.id, SessionRecord.expires_at).order_by(
                             SessionRecord.id
                         )
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
@@ -346,7 +346,7 @@ def test_repeated_gets_produce_zero_database_writes(client: TestClient) -> None:
                             HealthAction.completed_at,
                             HealthAction.updated_at,
                         ).order_by(HealthAction.id)
-                    ).tuples()
+                    )
                 ),
             )
 

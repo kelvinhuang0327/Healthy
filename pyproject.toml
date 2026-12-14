@@ -27,7 +27,7 @@ legacy-postgres = [
 
 [dependency-groups]
 dev = [
-  "httpx==0.29.0",
+  "httpx2==2.18.1",
   "mypy==2.4.1",
   "pytest==9.2.0",
   "ruff==0.17.7",
@@ -42,6 +42,24 @@ pythonpath = ["apps/api"]
 testpaths = ["tests/api"]
 markers = [
   "legacy_postgres: explicitly opted-in synthetic PostgreSQL legacy-source tooling checks",
+]
+# Deprecations fail the suite so they cannot grow back. The errors are global, not
+# scoped to `healthy`/test modules, because libraries attribute warnings via stacklevel
+# and get it wrong: starlette.status uses stacklevel=3, so our own
+# `status.HTTP_422_UNPROCESSABLE_ENTITY` was reported from fastapi.telemetry._api.
+# SQLAlchemy's SADeprecationWarning/SAPendingDeprecationWarning and Pydantic's
+# deprecation warnings subclass the two built-ins; Starlette's and FastAPI's
+# subclass UserWarning, so they are listed explicitly.
+# Later entries win: the `ignore` lines below are third-party-internal warnings
+# that this repo cannot fix, each matched by message, category and emitting module.
+filterwarnings = [
+  "error::DeprecationWarning",
+  "error::PendingDeprecationWarning",
+  "error::starlette.exceptions.StarletteDeprecationWarning",
+  "error::fastapi.exceptions.FastAPIDeprecationWarning",
+  # anyio 4.14.2's pytest plugin imports the renamed _pytest.python.CallSpec2 alias
+  # when pytest loads it; fixed upstream by importing CallSpec, not by our code.
+  "ignore:_pytest.python.CallSpec2 has been renamed to CallSpec:pytest.PytestRemovedIn10Warning:anyio.pytest_plugin",
 ]
 
 [tool.ruff]

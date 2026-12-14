@@ -204,7 +204,7 @@ def test_glucose_fingerprints_keep_one_decimal_dedupe_and_distinguish_two_decima
         stored = list(
             database_session.execute(
                 select(HealthMetric.blood_glucose_mg_dl, HealthMetric.source_record_fingerprint)
-            ).tuples()
+            )
         )
     assert {value for value, _ in stored} == {Decimal("95.5"), Decimal("95.55")}
     assert len({fingerprint for _, fingerprint in stored}) == 2

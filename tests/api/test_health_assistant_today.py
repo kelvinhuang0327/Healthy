@@ -281,29 +281,29 @@ def test_repeated_gets_are_stable_and_produce_zero_database_writes(client: TestC
                 list(
                     database_session.execute(
                         select(Account.id, Account.updated_at).order_by(Account.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
                         select(Person.id, Person.updated_at).order_by(Person.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
                         select(SessionRecord.id, SessionRecord.expires_at).order_by(
                             SessionRecord.id
                         )
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
                         select(HealthMetric.id, HealthMetric.created_at).order_by(HealthMetric.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
                         select(SymptomLog.id, SymptomLog.created_at).order_by(SymptomLog.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
@@ -313,14 +313,14 @@ def test_repeated_gets_are_stable_and_produce_zero_database_writes(client: TestC
                             HealthAction.completed_at,
                             HealthAction.updated_at,
                         ).order_by(HealthAction.id)
-                    ).tuples()
+                    )
                 ),
                 list(
                     database_session.execute(
                         select(HealthActionOutcome.id, HealthActionOutcome.created_at).order_by(
                             HealthActionOutcome.id
                         )
-                    ).tuples()
+                    )
                 ),
             )
 

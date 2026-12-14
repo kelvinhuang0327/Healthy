@@ -6,7 +6,7 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
   "alembic==1.20.1",
   "email-validator==2.4.0",
-  "fastapi==0.166.0",
+  "fastapi==0.167.0",
   "pillow==13.0.0",
   "pwdlib[argon2]==0.4.2",
   "pydantic==2.14.4",
@@ -30,7 +30,7 @@ dev = [
   "httpx==0.29.0",
   "mypy==2.4.1",
   "pytest==9.2.0",
-  "ruff==0.17.6",
+  "ruff==0.17.7",
 ]
 
 [tool.uv]

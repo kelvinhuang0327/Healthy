@@ -40,7 +40,7 @@ def export(client: TestClient, person_id: str):
 
 
 def row_counts() -> list[int | None]:
-    with next(Database(DATABASE_URL).sessions()) as db:
+    with Database(DATABASE_URL) as database, next(database.sessions()) as db:
         return [
             db.scalar(select(func.count()).select_from(model))
             for model in [

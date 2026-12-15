@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 from alembic import command
 from alembic.config import Config
-from conftest import DATABASE_URL, ROOT, csrf_headers, register
+from conftest import ROOT, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.infrastructure.config import Settings
 from healthy.infrastructure.database import Database
@@ -155,8 +155,8 @@ def test_sqlite_precision_loss_downgrade_preserves_head_schema(
 
 def test_sqlite_foreign_keys_reject_orphans_and_cascade_account_delete(
     client: TestClient,
+    database: Database,
 ) -> None:
-    database = Database(DATABASE_URL)
     with pytest.raises(IntegrityError):
         with database.engine.begin() as connection:
             connection.execute(
@@ -190,10 +190,9 @@ def test_sqlite_foreign_keys_reject_orphans_and_cascade_account_delete(
         assert database_session.scalar(select(func.count()).select_from(SessionRecord)) == 0
         assert database_session.scalar(select(func.count()).select_from(Person)) == 0
         assert database_session.scalar(select(func.count()).select_from(HealthMetric)) == 0
-    database.engine.dispose()
 
 
-def test_uuid_and_numeric_values_round_trip_exactly(client: TestClient) -> None:
+def test_uuid_and_numeric_values_round_trip_exactly(client: TestClient, database: Database) -> None:
     registration = register(client, email="sqlite-roundtrip@example.com")
     assert registration.status_code == 201
     account_id = UUID(registration.json()["account"]["id"])
@@ -211,7 +210,6 @@ def test_uuid_and_numeric_values_round_trip_exactly(client: TestClient) -> None:
     assert metric_response.status_code == 201
     metric_id = UUID(metric_response.json()["id"])
 
-    database = Database(DATABASE_URL)
     with next(database.sessions()) as database_session:
         account = database_session.get(Account, account_id)
         person = database_session.get(Person, person_id)

@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from conftest import DATABASE_URL, ORIGIN, csrf_headers, register
+from conftest import ORIGIN, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.application import services
 from healthy.infrastructure.database import Database
@@ -339,13 +339,12 @@ def test_missing_person_and_symptom_record_return_404(client: TestClient) -> Non
     assert client.get(f"/v1/persons/{person_id}/symptoms/{missing_symptom}").status_code == 404
 
 
-def test_repeated_gets_produce_zero_database_writes(client: TestClient) -> None:
+def test_repeated_gets_produce_zero_database_writes(client: TestClient, database: Database) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
     created = _create_symptom(client, person_id)
     assert created.status_code == 201
     symptom_id = created.json()["id"]
-    database = Database(DATABASE_URL)
 
     def snapshot() -> tuple[list[tuple[object, ...]], ...]:
         with next(database.sessions()) as database_session:
@@ -385,11 +384,10 @@ def test_repeated_gets_produce_zero_database_writes(client: TestClient) -> None:
     assert snapshot() == before
 
 
-def test_deleting_person_cascades_symptom_logs(client: TestClient) -> None:
+def test_deleting_person_cascades_symptom_logs(client: TestClient, database: Database) -> None:
     assert register(client).status_code == 201
     person_id = uuid.UUID(_person_id(client))
     assert _create_symptom(client, str(person_id)).status_code == 201
-    database = Database(DATABASE_URL)
 
     with next(database.sessions()) as database_session:
         person = database_session.get(Person, person_id)
@@ -401,10 +399,10 @@ def test_deleting_person_cascades_symptom_logs(client: TestClient) -> None:
 
 def test_database_constraints_are_mapped_to_generic_integrity_error(
     client: TestClient,
+    database: Database,
 ) -> None:
     assert register(client).status_code == 201
     person_id = uuid.UUID(_person_id(client))
-    database = Database(DATABASE_URL)
 
     with next(database.sessions()) as database_session:
         with pytest.raises(services.SymptomLogIntegrityError):

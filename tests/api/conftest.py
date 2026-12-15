@@ -97,13 +97,19 @@ def migrated_database() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def clean_database(migrated_database: None) -> Iterator[None]:
-    database = Database(DATABASE_URL)
-    with database.engine.begin() as connection:
-        connection.execute(text("DELETE FROM accounts"))
-    yield
-    with database.engine.begin() as connection:
-        connection.execute(text("DELETE FROM accounts"))
-    database.engine.dispose()
+    with Database(DATABASE_URL) as database:
+        with database.engine.begin() as connection:
+            connection.execute(text("DELETE FROM accounts"))
+        yield
+        with database.engine.begin() as connection:
+            connection.execute(text("DELETE FROM accounts"))
+
+
+@pytest.fixture
+def database() -> Iterator[Database]:
+    """A test-owned engine on the synthetic database, disposed after the test."""
+    with Database(DATABASE_URL) as test_database:
+        yield test_database
 
 
 @pytest.fixture

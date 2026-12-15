@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from conftest import DATABASE_URL, ORIGIN, csrf_headers, register
+from conftest import ORIGIN, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.domain.external_imports import parse_health_metric_rows
 from healthy.infrastructure.database import Database
@@ -119,6 +119,7 @@ def test_editing_imported_metric_preserves_provenance_and_csv_idempotency(
 
 def test_two_decimal_glucose_accepts_exact_precision_and_max_boundary(
     client: TestClient,
+    database: Database,
 ) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
@@ -137,7 +138,7 @@ def test_two_decimal_glucose_accepts_exact_precision_and_max_boundary(
         "duplicate_count": 0,
     }
 
-    with next(Database(DATABASE_URL).sessions()) as database_session:
+    with next(database.sessions()) as database_session:
         values = set(database_session.scalars(select(HealthMetric.blood_glucose_mg_dl)).all())
     assert values == {Decimal("95.55"), Decimal("1000.00")}
 
@@ -178,6 +179,7 @@ def test_blood_glucose_fingerprints_preserve_old_valid_forms() -> None:
 
 def test_glucose_fingerprints_keep_one_decimal_dedupe_and_distinguish_two_decimal(
     client: TestClient,
+    database: Database,
 ) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
@@ -200,7 +202,7 @@ def test_glucose_fingerprints_keep_one_decimal_dedupe_and_distinguish_two_decima
         "duplicate_count": 2,
     }
 
-    with next(Database(DATABASE_URL).sessions()) as database_session:
+    with next(database.sessions()) as database_session:
         stored = list(
             database_session.execute(
                 select(HealthMetric.blood_glucose_mg_dl, HealthMetric.source_record_fingerprint)
@@ -619,14 +621,12 @@ def test_imported_metrics_participate_in_health_score_and_risk_alerts(client: Te
     )
 
 
-def test_repeated_gets_after_import_are_zero_write(client: TestClient) -> None:
+def test_repeated_gets_after_import_are_zero_write(client: TestClient, database: Database) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
 
     csv_data = "recorded_at,heart_rate_bpm\n2026-08-01T08:00:00Z,72\n"
     assert _import_csv(client, person_id, csv_data).status_code == 200
-
-    database = Database(DATABASE_URL)
 
     def count_metrics() -> int:
         with next(database.sessions()) as session:

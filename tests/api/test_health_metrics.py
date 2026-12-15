@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from conftest import DATABASE_URL, ORIGIN, csrf_headers, register
+from conftest import ORIGIN, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.application import services
 from healthy.infrastructure.database import Database
@@ -246,7 +246,9 @@ def test_create_rejects_out_of_range_or_imprecise_values(
     assert response.status_code == 422
 
 
-def test_manual_two_decimal_glucose_round_trips_exactly(client: TestClient) -> None:
+def test_manual_two_decimal_glucose_round_trips_exactly(
+    client: TestClient, database: Database
+) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
 
@@ -260,7 +262,7 @@ def test_manual_two_decimal_glucose_round_trips_exactly(client: TestClient) -> N
     metric_id = response.json()["id"]
     assert Decimal(str(response.json()["blood_glucose_mg_dl"])) == Decimal("95.55")
 
-    with next(Database(DATABASE_URL).sessions()) as database_session:
+    with next(database.sessions()) as database_session:
         stored = database_session.get(HealthMetric, uuid.UUID(metric_id))
         assert stored is not None
         assert stored.blood_glucose_mg_dl == Decimal("95.55")
@@ -394,14 +396,12 @@ def test_missing_person_id_returns_404(client: TestClient) -> None:
     assert client.get(f"/v1/persons/{missing_person}/metrics/{uuid.uuid4()}").status_code == 404
 
 
-def test_repeated_gets_do_not_write_health_metrics(client: TestClient) -> None:
+def test_repeated_gets_do_not_write_health_metrics(client: TestClient, database: Database) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
     created = _create_metric(client, person_id, heart_rate_bpm=72)
     assert created.status_code == 201
     metric_id = created.json()["id"]
-
-    database = Database(DATABASE_URL)
 
     def snapshot() -> tuple[int, list[tuple[object, ...]]]:
         with next(database.sessions()) as database_session:
@@ -427,11 +427,12 @@ def test_repeated_gets_do_not_write_health_metrics(client: TestClient) -> None:
     assert after == before
 
 
-def test_service_layer_maps_integrity_error_without_leaking_sql(client: TestClient) -> None:
+def test_service_layer_maps_integrity_error_without_leaking_sql(
+    client: TestClient, database: Database
+) -> None:
     assert register(client).status_code == 201
     person_id = uuid.UUID(_person_id(client))
 
-    database = Database(DATABASE_URL)
     with next(database.sessions()) as database_session:
         with pytest.raises(services.HealthMetricIntegrityError):
             services.create_health_metric(

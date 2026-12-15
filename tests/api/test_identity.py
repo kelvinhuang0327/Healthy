@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 
 def test_registration_is_transactional_and_returns_safe_summaries(
     client: TestClient,
+    database: Database,
 ) -> None:
     plaintext = "Synthetic-Password-42"
     response = register(
@@ -32,7 +33,6 @@ def test_registration_is_transactional_and_returns_safe_summaries(
     assert "token" not in response.text.casefold()
     assert "password" not in response.text.casefold()
 
-    database = Database(DATABASE_URL)
     with next(database.sessions()) as database_session:
         account = database_session.scalar(select(Account))
         session_record = database_session.scalar(select(SessionRecord))
@@ -58,13 +58,13 @@ def test_registration_is_transactional_and_returns_safe_summaries(
 
 def test_duplicate_normalized_email_fails_without_partial_records(
     client: TestClient,
+    database: Database,
 ) -> None:
     assert register(client, email="duplicate@example.com").status_code == 201
     duplicate = register(client, email="  DUPLICATE@example.com ")
     assert duplicate.status_code == 409
     assert duplicate.json() == {"detail": "Unable to create account"}
 
-    database = Database(DATABASE_URL)
     with next(database.sessions()) as database_session:
         assert database_session.scalar(select(func.count()).select_from(Account)) == 1
         assert database_session.scalar(select(func.count()).select_from(Person)) == 1
@@ -73,9 +73,8 @@ def test_duplicate_normalized_email_fails_without_partial_records(
 
 def test_registration_rolls_back_if_session_creation_fails(
     monkeypatch: pytest.MonkeyPatch,
+    database: Database,
 ) -> None:
-    database = Database(DATABASE_URL)
-
     def fail_session_creation(*_args, **_kwargs):
         raise RuntimeError("synthetic session failure")
 
@@ -151,9 +150,8 @@ def test_validation_errors_never_echo_submitted_passwords(
     assert password not in response.text
 
 
-def test_expired_and_revoked_sessions_are_rejected(client: TestClient) -> None:
+def test_expired_and_revoked_sessions_are_rejected(client: TestClient, database: Database) -> None:
     assert register(client).status_code == 201
-    database = Database(DATABASE_URL)
     with next(database.sessions()) as database_session:
         record = database_session.scalar(select(SessionRecord))
         assert record is not None
@@ -183,7 +181,9 @@ def test_expired_and_revoked_sessions_are_rejected(client: TestClient) -> None:
     assert client.get("/v1/session").status_code == 401
 
 
-def test_logout_requires_origin_and_csrf_then_revokes(client: TestClient) -> None:
+def test_logout_requires_origin_and_csrf_then_revokes(
+    client: TestClient, database: Database
+) -> None:
     assert register(client).status_code == 201
     missing_csrf = client.delete(
         "/v1/sessions/current",
@@ -202,7 +202,6 @@ def test_logout_requires_origin_and_csrf_then_revokes(client: TestClient) -> Non
     assert logout.status_code == 204
     assert client.get("/v1/session").status_code == 401
 
-    database = Database(DATABASE_URL)
     with next(database.sessions()) as database_session:
         record = database_session.scalar(select(SessionRecord))
         assert record is not None

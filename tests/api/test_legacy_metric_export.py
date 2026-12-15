@@ -5,6 +5,7 @@ import sqlite3
 import subprocess
 import sys
 import uuid
+from contextlib import closing
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -592,12 +593,12 @@ def test_source_database_content_and_count_are_invariant(tmp_path: Path) -> None
         (str(uuid.uuid4()), user_id, person_id, "2026-08-01T08:00:00Z", 72),
     )
     conn.commit()
+    conn.close()
 
     def get_db_snapshot() -> tuple[list[tuple], list[tuple]]:
-        c = sqlite3.connect(db_file)
-        profiles = c.execute("SELECT * FROM person_profiles").fetchall()
-        metrics = c.execute("SELECT * FROM health_metrics").fetchall()
-        c.close()
+        with closing(sqlite3.connect(db_file)) as c:
+            profiles = c.execute("SELECT * FROM person_profiles").fetchall()
+            metrics = c.execute("SELECT * FROM health_metrics").fetchall()
         return profiles, metrics
 
     snapshot_before = get_db_snapshot()

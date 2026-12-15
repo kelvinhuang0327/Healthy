@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
@@ -213,7 +214,10 @@ def test_concurrent_retries_cannot_overwrite_winners_review_or_confirmation(
     monkeypatch.setattr(parser, "extract_and_parse", racing_extract)
 
     def request_retry():
-        with TestClient(client.app, base_url=ORIGIN) as peer:
+        # A second cookie jar on the app that `client` is already running: entering
+        # TestClient again would rerun its lifespan, whose shutdown disposes the shared
+        # engine while other requests still hold connections.
+        with closing(TestClient(client.app, base_url=ORIGIN)) as peer:
             peer.cookies.update(client.cookies)
             response = retry(peer, person_id, failed["id"], content)
             assert response.status_code == 200
@@ -274,7 +278,7 @@ def test_late_failure_cannot_replace_a_newer_failed_attempt(client, monkeypatch)
     person_id, failed = fail_upload(client, monkeypatch, content)
     fired = False
 
-    with TestClient(client.app, base_url=ORIGIN) as winner:
+    with closing(TestClient(client.app, base_url=ORIGIN)) as winner:
         winner.cookies.update(client.cookies)
 
         def delayed_extract(**kwargs):
@@ -321,7 +325,7 @@ def test_retry_denies_wrong_file_person_account_and_missing_command_authority(cl
             url, headers=headers, files={"file": ("synthetic.pdf", content, "application/pdf")}
         )
         assert response.status_code == 403
-    with TestClient(client.app, base_url=ORIGIN) as stranger:
+    with closing(TestClient(client.app, base_url=ORIGIN)) as stranger:
         assert (
             stranger.post(
                 url,

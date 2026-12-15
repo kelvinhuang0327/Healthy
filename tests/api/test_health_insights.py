@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from conftest import DATABASE_URL, csrf_headers, register
+from conftest import csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.infrastructure.database import Database
 from healthy.infrastructure.models import (
@@ -167,7 +167,9 @@ def test_insights_are_deterministic_and_link_only_allowed_evidence(
     ]
 
 
-def test_insights_get_is_zero_write_and_pending_reports_are_ignored(client: TestClient) -> None:
+def test_insights_get_is_zero_write_and_pending_reports_are_ignored(
+    client: TestClient, database: Database
+) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
     now = datetime.now(UTC)
@@ -179,8 +181,6 @@ def test_insights_get_is_zero_write_and_pending_reports_are_ignored(client: Test
         json=_report_payload(source_name="Pending Only Lab", code="PENDING_ONLY"),
     )
     assert pending.status_code == 201
-
-    database = Database(DATABASE_URL)
 
     def snapshot() -> tuple[list[tuple[object, ...]], ...]:
         with Session(database.engine) as database_session:

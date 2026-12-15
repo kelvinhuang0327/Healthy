@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 import pytest
-from conftest import DATABASE_URL, ORIGIN, csrf_headers, register
+from conftest import ORIGIN, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.application import services
 from healthy.infrastructure.database import Database
@@ -145,6 +145,7 @@ def test_unknown_and_server_owned_create_fields_are_rejected(client: TestClient)
 
 def test_list_is_newest_first_with_deterministic_id_tie_breaker(
     client: TestClient,
+    database: Database,
 ) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
@@ -153,7 +154,6 @@ def test_list_is_newest_first_with_deterministic_id_tie_breaker(
     assert first.status_code == second.status_code == 201
 
     action_ids = [uuid.UUID(first.json()["id"]), uuid.UUID(second.json()["id"])]
-    database = Database(DATABASE_URL)
     with Session(database.engine) as database_session:
         database_session.execute(
             update(HealthAction)
@@ -297,11 +297,10 @@ def test_missing_person_and_action_return_generic_404s(client: TestClient) -> No
     ).json() == {"detail": "Action not found"}
 
 
-def test_deleting_person_cascades_health_actions(client: TestClient) -> None:
+def test_deleting_person_cascades_health_actions(client: TestClient, database: Database) -> None:
     assert register(client).status_code == 201
     person_id = uuid.UUID(_person_id(client))
     assert _create_action(client, str(person_id)).status_code == 201
-    database = Database(DATABASE_URL)
 
     with Session(database.engine) as database_session:
         person = database_session.get(Person, person_id)
@@ -311,12 +310,11 @@ def test_deleting_person_cascades_health_actions(client: TestClient) -> None:
         assert database_session.scalar(select(func.count()).select_from(HealthAction)) == 0
 
 
-def test_repeated_gets_produce_zero_database_writes(client: TestClient) -> None:
+def test_repeated_gets_produce_zero_database_writes(client: TestClient, database: Database) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
     created = _create_action(client, person_id)
     action_id = created.json()["id"]
-    database = Database(DATABASE_URL)
 
     def snapshot() -> tuple[list[tuple[object, ...]], ...]:
         with Session(database.engine) as database_session:
@@ -377,12 +375,13 @@ def test_completion_is_terminal_idempotent_and_uses_one_instant(
     assert second.json()["updated_at"] == first.json()["updated_at"]
 
 
-def test_concurrent_completion_produces_one_stable_instant(client: TestClient) -> None:
+def test_concurrent_completion_produces_one_stable_instant(
+    client: TestClient, database: Database
+) -> None:
     assert register(client).status_code == 201
     person_id = uuid.UUID(_person_id(client))
     created = _create_action(client, str(person_id))
     action_id = uuid.UUID(created.json()["id"])
-    database = Database(DATABASE_URL)
     with Session(database.engine) as database_session:
         owner_account_id = database_session.scalar(select(Account.id))
     assert owner_account_id is not None

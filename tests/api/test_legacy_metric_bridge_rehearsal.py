@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -402,7 +403,10 @@ def test_legacy_metric_bridge_rehearsal_uses_postgres_source_and_sqlite_target(
             _healthy_projection(metric) for metric in first_metrics
         }
 
-        with TestClient(client.app, base_url=ORIGIN) as failure_client:
+        # A second cookie jar on the app that `client` is already running: entering
+        # TestClient again would rerun its lifespan, whose shutdown disposes the shared
+        # engine while other requests still hold connections.
+        with closing(TestClient(client.app, base_url=ORIGIN)) as failure_client:
             assert (
                 register(
                     failure_client,

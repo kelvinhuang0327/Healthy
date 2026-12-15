@@ -4,7 +4,7 @@ from decimal import Decimal
 from uuid import UUID
 
 import pytest
-from conftest import DATABASE_URL, ORIGIN, csrf_headers, register
+from conftest import ORIGIN, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.infrastructure.database import Database
 from healthy.infrastructure.models import Person
@@ -13,6 +13,7 @@ from sqlalchemy import select
 
 def test_height_is_nullable_persisted_and_survives_a_new_session(
     client: TestClient,
+    database: Database,
 ) -> None:
     assert register(client, email="height-owner@example.com").status_code == 201
     person_id = client.get("/v1/persons").json()[0]["id"]
@@ -29,7 +30,6 @@ def test_height_is_nullable_persisted_and_survives_a_new_session(
     assert updated.status_code == 200
     assert updated.json()["height_cm"] == 173.25
 
-    database = Database(DATABASE_URL)
     with next(database.sessions()) as database_session:
         person = database_session.scalar(select(Person).where(Person.id == UUID(person_id)))
         assert person is not None

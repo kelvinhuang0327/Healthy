@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, time, timedelta
 
 import pytest
-from conftest import DATABASE_URL, DMLStatementObserver, csrf_headers, register
+from conftest import DMLStatementObserver, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.application import services
 from healthy.domain import reminders as reminders_domain
@@ -150,7 +150,9 @@ def test_domain_dst_behavior_is_wall_clock_based() -> None:
     assert fall_back_before_ack.local_date == fall_back_after_ack.local_date == date(2026, 11, 1)
 
 
-def test_explicit_schedule_crud_is_idempotent_and_preserves_one_row(client: TestClient) -> None:
+def test_explicit_schedule_crud_is_idempotent_and_preserves_one_row(
+    client: TestClient, database: Database
+) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
     action_id = _create_action(client, person_id)
@@ -170,7 +172,7 @@ def test_explicit_schedule_crud_is_idempotent_and_preserves_one_row(client: Test
     assert updated.json()["timezone_name"] == "America/New_York"
     assert updated.json()["local_time"] == "09:30:00"
 
-    with Session(Database(DATABASE_URL).engine) as database_session:
+    with Session(database.engine) as database_session:
         assert (
             database_session.scalar(
                 select(func.count())
@@ -233,7 +235,9 @@ def test_done_actions_reject_schedule_changes_but_keep_existing_schedule(
     assert client.get(_due_url(person_id)).json() == []
 
 
-def test_due_get_is_owned_zero_write_and_suppresses_completed_actions(client: TestClient) -> None:
+def test_due_get_is_owned_zero_write_and_suppresses_completed_actions(
+    client: TestClient, database: Database
+) -> None:
     assert register(client, email="reminder-owner@example.com").status_code == 201
     person_id = _person_id(client)
     todo_id = _create_action(client, person_id, title="Open reminder")
@@ -247,8 +251,6 @@ def test_due_get_is_owned_zero_write_and_suppresses_completed_actions(client: Te
         ).status_code
         == 200
     )
-
-    database = Database(DATABASE_URL)
 
     def snapshot() -> tuple[list[tuple[object, ...]], list[tuple[object, ...]]]:
         with Session(database.engine) as database_session:
@@ -379,16 +381,18 @@ def test_snooze_is_durable_future_only_and_does_not_change_action(client: TestCl
     assert client.get(_due_url(person_id)).json() == []
 
 
-def test_concurrent_upserts_keep_one_schedule_per_action(client: TestClient) -> None:
+def test_concurrent_upserts_keep_one_schedule_per_action(
+    client: TestClient, database: Database
+) -> None:
     assert register(client).status_code == 201
     person_id = uuid.UUID(_person_id(client))
     action_id = uuid.UUID(_create_action(client, str(person_id)))
-    with Session(Database(DATABASE_URL).engine) as database_session:
+    with Session(database.engine) as database_session:
         owner_account_id = database_session.scalar(select(Account.id))
     assert owner_account_id is not None
 
     def upsert(index: int) -> uuid.UUID:
-        with Session(Database(DATABASE_URL).engine) as database_session:
+        with Session(database.engine) as database_session:
             reminder = services.upsert_health_action_reminder(
                 database_session,
                 owner_account_id=owner_account_id,
@@ -403,7 +407,7 @@ def test_concurrent_upserts_keep_one_schedule_per_action(client: TestClient) -> 
     with ThreadPoolExecutor(max_workers=2) as executor:
         reminder_ids = list(executor.map(upsert, [1, 2]))
 
-    with Session(Database(DATABASE_URL).engine) as database_session:
+    with Session(database.engine) as database_session:
         rows = list(
             database_session.scalars(
                 select(HealthActionReminder).where(HealthActionReminder.action_id == action_id)

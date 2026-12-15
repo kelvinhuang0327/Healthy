@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -15,12 +15,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     resolved_settings = settings or Settings.from_env()
 
     @asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        if resolved_settings.environment == "test":
-            yield
-            return
-        with database_operation_lock(resolved_settings.database_url):
-            yield
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        with ExitStack() as stack:
+            if resolved_settings.environment != "test":
+                stack.enter_context(database_operation_lock(resolved_settings.database_url))
+            try:
+                yield
+            finally:
+                # Close pooled SQLite connections on shutdown, while the operation
+                # lock is still held, instead of leaving them to the garbage collector.
+                app.state.database.dispose()
 
     app = FastAPI(
         title="Healthy API",

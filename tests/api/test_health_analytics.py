@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from conftest import DATABASE_URL, ORIGIN, csrf_headers, register
+from conftest import ORIGIN, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.infrastructure.database import Database
 from healthy.infrastructure.models import HealthMetric, Person
@@ -133,12 +133,10 @@ def test_analytics_preserves_person_isolation(client: TestClient) -> None:
     )
 
 
-def test_analytics_get_is_zero_write(client: TestClient) -> None:
+def test_analytics_get_is_zero_write(client: TestClient, database: Database) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
     assert _create_metric(client, person_id, heart_rate_bpm=72).status_code == 201
-
-    database = Database(DATABASE_URL)
 
     def snapshot() -> tuple[list[tuple[object, ...]], list[tuple[object, ...]]]:
         with next(database.sessions()) as database_session:

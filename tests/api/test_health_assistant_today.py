@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from conftest import DATABASE_URL, csrf_headers, register
+from conftest import csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.infrastructure.database import Database
 from healthy.infrastructure.models import (
@@ -187,14 +187,15 @@ def test_aggregates_metrics_symptoms_actions_and_outcomes_with_resolvable_eviden
             assert evidence_id in all_known_ids
 
 
-def test_no_recent_metric_flagged_when_only_stale_metric_exists(client: TestClient) -> None:
+def test_no_recent_metric_flagged_when_only_stale_metric_exists(
+    client: TestClient, database: Database
+) -> None:
     assert register(client).status_code == 201
     person_id = uuid.UUID(_person_id(client))
     metric = _create_metric(client, str(person_id))
     assert metric.status_code == 201
     metric_id = uuid.UUID(metric.json()["id"])
 
-    database = Database(DATABASE_URL)
     with Session(database.engine) as database_session:
         database_session.execute(select(HealthMetric).where(HealthMetric.id == metric_id))
         stale = database_session.get(HealthMetric, metric_id)
@@ -212,6 +213,7 @@ def test_no_recent_metric_flagged_when_only_stale_metric_exists(client: TestClie
 
 def test_completed_action_outside_lookback_is_excluded_but_open_actions_remain(
     client: TestClient,
+    database: Database,
 ) -> None:
     assert register(client).status_code == 201
     person_id = uuid.UUID(_person_id(client))
@@ -219,7 +221,6 @@ def test_completed_action_outside_lookback_is_excluded_but_open_actions_remain(
     still_open = _create_action(client, str(person_id), title="Still open")
     assert still_open.status_code == 201
 
-    database = Database(DATABASE_URL)
     with Session(database.engine) as database_session:
         completed = database_session.get(HealthAction, action_id)
         assert completed is not None
@@ -233,7 +234,7 @@ def test_completed_action_outside_lookback_is_excluded_but_open_actions_remain(
     assert action_ids == {still_open.json()["id"]}
 
 
-def test_ordering_is_deterministic_and_newest_first(client: TestClient) -> None:
+def test_ordering_is_deterministic_and_newest_first(client: TestClient, database: Database) -> None:
     assert register(client).status_code == 201
     person_id = uuid.UUID(_person_id(client))
     first = _create_symptom(client, str(person_id), symptom="First")
@@ -245,7 +246,6 @@ def test_ordering_is_deterministic_and_newest_first(client: TestClient) -> None:
     third_id = uuid.UUID(third.json()["id"])
     anchor = datetime.now(UTC) - timedelta(days=1)
 
-    database = Database(DATABASE_URL)
     with Session(database.engine) as database_session:
         for symptom_id, occurred_at in (
             (first_id, anchor),
@@ -265,15 +265,15 @@ def test_ordering_is_deterministic_and_newest_first(client: TestClient) -> None:
     assert [row["id"] for row in second_call["recent_symptoms"]] == expected
 
 
-def test_repeated_gets_are_stable_and_produce_zero_database_writes(client: TestClient) -> None:
+def test_repeated_gets_are_stable_and_produce_zero_database_writes(
+    client: TestClient, database: Database
+) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
     assert _create_metric(client, person_id).status_code == 201
     assert _create_symptom(client, person_id).status_code == 201
     action_id = _create_done_action(client, person_id)
     assert _create_outcome(client, person_id, action_id).status_code == 201
-
-    database = Database(DATABASE_URL)
 
     def snapshot() -> tuple[list[tuple[object, ...]], ...]:
         with Session(database.engine) as database_session:

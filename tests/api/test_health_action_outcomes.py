@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from conftest import DATABASE_URL, ORIGIN, csrf_headers, register
+from conftest import ORIGIN, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.application import services
 from healthy.infrastructure.database import Database
@@ -227,6 +227,7 @@ def test_note_and_observed_at_are_required(
 
 def test_one_action_accepts_multiple_outcomes_and_lists_deterministically(
     client: TestClient,
+    database: Database,
 ) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
@@ -241,7 +242,6 @@ def test_one_action_accepts_multiple_outcomes_and_lists_deterministically(
     second_id = uuid.UUID(second.json()["id"])
     third_id = uuid.UUID(third.json()["id"])
     fourth_id = uuid.UUID(fourth.json()["id"])
-    database = Database(DATABASE_URL)
     with Session(database.engine) as database_session:
         database_session.execute(
             update(HealthActionOutcome)
@@ -400,14 +400,13 @@ def test_missing_action_and_outcome_return_generic_404s(client: TestClient) -> N
     ).json() == {"detail": "Outcome not found"}
 
 
-def test_repeated_gets_produce_zero_database_writes(client: TestClient) -> None:
+def test_repeated_gets_produce_zero_database_writes(client: TestClient, database: Database) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
     action_id = _create_done_action(client, person_id)
     created = _create_outcome(client, person_id, action_id)
     assert created.status_code == 201
     outcome_id = created.json()["id"]
-    database = Database(DATABASE_URL)
 
     def snapshot() -> tuple[list[tuple[object, ...]], ...]:
         with Session(database.engine) as database_session:
@@ -468,6 +467,7 @@ def test_repeated_gets_produce_zero_database_writes(client: TestClient) -> None:
 def test_integrity_error_is_rolled_back_and_mapped_to_generic_422(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
+    database: Database,
 ) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
@@ -498,17 +498,17 @@ def test_integrity_error_is_rolled_back_and_mapped_to_generic_422(
 
     assert response.status_code == 422
     assert response.json() == {"detail": "Invalid request"}
-    database = Database(DATABASE_URL)
     with Session(database.engine) as database_session:
         assert database_session.scalar(select(func.count()).select_from(HealthActionOutcome)) == 0
 
 
-def test_deleting_person_cascades_outcomes_through_action(client: TestClient) -> None:
+def test_deleting_person_cascades_outcomes_through_action(
+    client: TestClient, database: Database
+) -> None:
     assert register(client).status_code == 201
     person_id = uuid.UUID(_person_id(client))
     action_id = _create_done_action(client, str(person_id))
     assert _create_outcome(client, str(person_id), action_id).status_code == 201
-    database = Database(DATABASE_URL)
 
     with Session(database.engine) as database_session:
         person = database_session.get(Person, person_id)

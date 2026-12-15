@@ -57,6 +57,12 @@ filterwarnings = [
   "error::PendingDeprecationWarning",
   "error::starlette.exceptions.StarletteDeprecationWarning",
   "error::fastapi.exceptions.FastAPIDeprecationWarning",
+  # Unclosed SQLite connections (an engine never disposed, a sqlite3 connection never
+  # closed) fail too. Their ResourceWarning is raised from the connection's finalizer,
+  # so as an error it reaches sys.unraisablehook; pytest reports that as
+  # PytestUnraisableExceptionWarning, which must be an error as well to fail the run.
+  "error::ResourceWarning",
+  "error::pytest.PytestUnraisableExceptionWarning",
   # anyio 4.14.2's pytest plugin imports the renamed _pytest.python.CallSpec2 alias
   # when pytest loads it; fixed upstream by importing CallSpec, not by our code.
   "ignore:_pytest.python.CallSpec2 has been renamed to CallSpec:pytest.PytestRemovedIn10Warning:anyio.pytest_plugin",

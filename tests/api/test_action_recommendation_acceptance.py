@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from conftest import DATABASE_URL, csrf_headers, register
+from conftest import csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.application import services
 from healthy.domain.action_recommendations import recommendation_identity_fingerprint
@@ -243,13 +243,13 @@ def test_stale_changed_recommendation_returns_conflict_without_creating_action(
 
 def test_disappeared_recommendation_returns_conflict_without_creating_action(
     client: TestClient,
+    database: Database,
 ) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
     metric = _create_metric(client, person_id)
     assert metric.status_code == 201
     stale = _current_recommendation(client, person_id)
-    database = Database(DATABASE_URL)
     with Session(database.engine) as database_session:
         database_session.execute(
             delete(HealthMetric).where(HealthMetric.id == UUID(metric.json()["id"]))
@@ -299,12 +299,12 @@ def test_foreign_person_cannot_accept_recommendation(client: TestClient) -> None
 
 def test_concurrent_same_acceptance_returns_one_action_and_one_db_row(
     client: TestClient,
+    database: Database,
 ) -> None:
     assert register(client).status_code == 201
     person_id = UUID(_person_id(client))
     assert _create_metric(client, str(person_id)).status_code == 201
     recommendation = _current_recommendation(client, str(person_id))
-    database = Database(DATABASE_URL)
     with Session(database.engine) as database_session:
         owner_account_id = database_session.scalar(select(Account.id))
     assert owner_account_id is not None

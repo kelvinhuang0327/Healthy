@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from conftest import DATABASE_URL, register
+from conftest import register
 from fastapi.testclient import TestClient
 from healthy.application import services
 from healthy.domain.external_imports import (
@@ -17,6 +17,7 @@ from sqlalchemy import select
 
 def test_duplicate_external_csv_rows_persist_once_and_replay_is_idempotent(
     client: TestClient,
+    database: Database,
 ) -> None:
     registration = register(client, email="csv-import@example.com")
     assert registration.status_code == 201
@@ -35,7 +36,6 @@ def test_duplicate_external_csv_rows_persist_once_and_replay_is_idempotent(
         row.source_record_fingerprint for row in first_parse
     ]
 
-    database = Database(DATABASE_URL)
     with next(database.sessions()) as database_session:
         first_import = services.import_external_health_metrics_csv(
             database_session,

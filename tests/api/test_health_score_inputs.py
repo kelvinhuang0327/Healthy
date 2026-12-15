@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from conftest import DATABASE_URL, ORIGIN, csrf_headers, register
+from conftest import ORIGIN, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.application import services
 from healthy.application.health_score_inputs import (
@@ -318,7 +318,9 @@ def test_evidence_preserves_report_provenance_and_person_scope() -> None:
     assert value.evidence.observed_at == owned.observed_at
 
 
-def test_application_read_uses_confirmed_person_scope_and_zero_writes(client: TestClient) -> None:
+def test_application_read_uses_confirmed_person_scope_and_zero_writes(
+    client: TestClient, database: Database
+) -> None:
     registration = register(client, email="score-input-owner@example.com")
     assert registration.status_code == 201
     registration_body = registration.json()
@@ -446,8 +448,6 @@ def test_application_read_uses_confirmed_person_scope_and_zero_writes(client: Te
         },
     )
     assert other_symptom.status_code == 201
-
-    database = Database(DATABASE_URL)
 
     def snapshot() -> tuple[list[tuple[object, ...]], ...]:
         with next(database.sessions()) as database_session:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import stat
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -59,7 +60,7 @@ def _create_healthy_database(path: Path, marker: str) -> None:
 
 
 def _marker(path: Path) -> str:
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         result = connection.execute("SELECT value FROM synthetic_probe").fetchone()
     assert result is not None
     return str(result[0])
@@ -91,7 +92,7 @@ def test_backup_creates_private_non_overwriting_sqlite_snapshot(tmp_path: Path) 
     assert stat.S_IMODE(first.stat().st_mode) == 0o600
     assert stat.S_IMODE(backup_directory.stat().st_mode) == 0o700
     assert _marker(first) == "synthetic source"
-    with sqlite3.connect(first) as connection:
+    with closing(sqlite3.connect(first)) as connection, connection:
         assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
 
 
@@ -286,7 +287,7 @@ def test_backup_restore_round_trip_drill(tmp_path: Path) -> None:
 
     backup = create_backup(_database_url(database), backup_directory)
 
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("UPDATE synthetic_probe SET value = ?", ("changed after backup",))
     assert _marker(database) == "changed after backup"
 
@@ -300,7 +301,7 @@ def test_backup_restore_round_trip_drill(tmp_path: Path) -> None:
     assert _marker(database) == "data at backup time"
     assert result.safety_backup is not None
     assert _marker(result.safety_backup) == "changed after backup"
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
 

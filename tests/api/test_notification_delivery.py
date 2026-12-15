@@ -6,7 +6,9 @@ import sys
 import threading
 import time as time_module
 import uuid
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -97,12 +99,14 @@ def _configure_reminder(client: TestClient, person_id: str, action_id: str) -> d
     return response.json()
 
 
-def _engine():
-    return Database(DATABASE_URL).engine
+@contextmanager
+def _session() -> Iterator[Session]:
+    with Database(DATABASE_URL) as database, Session(database.engine) as database_session:
+        yield database_session
 
 
 def _delivery_rows() -> list[NotificationDelivery]:
-    with Session(_engine()) as database_session:
+    with _session() as database_session:
         return list(database_session.scalars(select(NotificationDelivery)))
 
 
@@ -237,7 +241,7 @@ def test_enqueue_is_due_local_date_unique_and_privacy_minimized(
 ) -> None:
     assert register(email_client, email="enqueue-owner@example.com").status_code == 201
     _, action_id = _create_enabled_delivery(email_client)
-    with Session(_engine()) as database_session:
+    with _session() as database_session:
         first = notification_delivery.enqueue_due_email_deliveries(database_session, now=FIXED_NOW)
         second = notification_delivery.enqueue_due_email_deliveries(database_session, now=FIXED_NOW)
         assert len(first) == 1
@@ -270,7 +274,7 @@ def test_concurrent_enqueue_and_claim_are_idempotent(
     _create_enabled_delivery(email_client, title="Concurrent private action")
 
     def enqueue_once() -> int:
-        with Session(_engine()) as database_session:
+        with _session() as database_session:
             return len(
                 notification_delivery.enqueue_due_email_deliveries(database_session, now=FIXED_NOW)
             )
@@ -281,7 +285,7 @@ def test_concurrent_enqueue_and_claim_are_idempotent(
     assert len(_delivery_rows()) == 1
 
     def claim_once() -> uuid.UUID | None:
-        with Session(_engine()) as database_session:
+        with _session() as database_session:
             delivery = notification_delivery.NotificationDeliveryRepository.claim_next_pending(
                 database_session,
                 claimed_at=FIXED_NOW,
@@ -305,7 +309,7 @@ def test_dispatch_success_failure_and_privacy_boundary(
     assert register(email_client, email="dispatch-owner@example.com").status_code == 201
     person_id, action_id = _create_enabled_delivery(email_client)
     transport = RecordingTransport()
-    with Session(_engine()) as database_session:
+    with _session() as database_session:
         assert (
             len(notification_delivery.enqueue_due_email_deliveries(database_session, now=FIXED_NOW))
             == 1
@@ -348,7 +352,7 @@ def test_dispatch_success_failure_and_privacy_boundary(
 
     assert register(email_client, email="failure-owner@example.com").status_code == 201
     _, failure_action_id = _create_enabled_delivery(email_client, title="Failure private action")
-    with Session(_engine()) as database_session:
+    with _session() as database_session:
         assert (
             len(notification_delivery.enqueue_due_email_deliveries(database_session, now=FIXED_NOW))
             == 1
@@ -386,13 +390,13 @@ def test_dispatch_revalidates_current_state_before_send(
 ) -> None:
     assert register(email_client, email=f"revalidate-{state}@example.com").status_code == 201
     person_id, action_id = _create_enabled_delivery(email_client, title=f"{state} private action")
-    with Session(_engine()) as database_session:
+    with _session() as database_session:
         assert (
             len(notification_delivery.enqueue_due_email_deliveries(database_session, now=FIXED_NOW))
             == 1
         )
 
-    with Session(_engine()) as database_session:
+    with _session() as database_session:
         reminder = database_session.scalar(
             select(HealthActionReminder).where(
                 HealthActionReminder.action_id == uuid.UUID(action_id)
@@ -414,7 +418,7 @@ def test_dispatch_revalidates_current_state_before_send(
         database_session.commit()
 
     transport = RecordingTransport()
-    with Session(_engine()) as database_session:
+    with _session() as database_session:
         result = notification_delivery.dispatch_pending_email_deliveries(
             database_session,
             transport=transport,
@@ -430,7 +434,7 @@ def test_dispatch_revalidates_current_state_before_send(
 def test_stale_sending_becomes_unknown_without_retry(email_client: TestClient) -> None:
     assert register(email_client, email="stale-owner@example.com").status_code == 201
     _create_enabled_delivery(email_client, title="Stale private action")
-    with Session(_engine()) as database_session:
+    with _session() as database_session:
         assert (
             len(notification_delivery.enqueue_due_email_deliveries(database_session, now=FIXED_NOW))
             == 1
@@ -473,7 +477,7 @@ def test_one_shot_worker_tick_is_bounded_and_send_is_injected(
         smtp_from_address="no-reply@healthy.invalid",
         smtp_starttls=True,
     )
-    with Session(_engine()) as database_session:
+    with _session() as database_session:
         preview = notification_delivery.process_notification_delivery_tick(
             database_session,
             settings=settings,

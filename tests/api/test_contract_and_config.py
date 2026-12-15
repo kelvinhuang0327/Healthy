@@ -194,8 +194,8 @@ def test_alembic_rejects_postgresql_application_url_before_engine_creation(
         command.upgrade(alembic_config, "head")
 
 
-def test_migration_created_required_database_constraints_and_indexes() -> None:
-    inspector = inspect(Database(DATABASE_URL).engine)
+def test_migration_created_required_database_constraints_and_indexes(database: Database) -> None:
+    inspector = inspect(database.engine)
     assert set(inspector.get_table_names()) >= {
         "alembic_version",
         "accounts",

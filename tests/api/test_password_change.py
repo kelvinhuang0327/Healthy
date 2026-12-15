@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import pytest
-from conftest import DATABASE_URL, ORIGIN, csrf_headers, register
+from conftest import ORIGIN, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.application import services
 from healthy.infrastructure.database import Database
@@ -30,6 +30,7 @@ def change(client: TestClient, current: str = OLD, new: str = NEW):
 
 def test_password_change_revokes_current_and_other_sessions_but_not_other_accounts(
     client: TestClient,
+    database: Database,
 ) -> None:
     assert register(client).status_code == 201
     old_cookies = dict(client.cookies)
@@ -46,7 +47,7 @@ def test_password_change_revokes_current_and_other_sessions_but_not_other_accoun
     assert login(client, OLD).status_code == 401
     assert login(client, NEW).status_code == 200
     assert client.cookies.get("healthy_session") != old_cookies["healthy_session"]
-    with next(Database(DATABASE_URL).sessions()) as db:
+    with next(database.sessions()) as db:
         account = db.scalar(select(Account).where(Account.normalized_email == "owner@example.com"))
         assert account is not None and account.password_hash != NEW
         assert verify_password(NEW, account.password_hash)
@@ -107,10 +108,10 @@ def test_password_validation_does_not_echo_credentials(
 
 
 def test_password_and_revocations_rollback_together(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, database: Database
 ) -> None:
     assert register(client).status_code == 201
-    with next(Database(DATABASE_URL).sessions()) as db:
+    with next(database.sessions()) as db:
         authenticated = services.resolve_session(
             db, raw_token=client.cookies.get("healthy_session")
         )
@@ -131,7 +132,7 @@ def test_password_and_revocations_rollback_together(
 
 
 def test_login_cannot_issue_session_after_verifying_replaced_password(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, database: Database
 ) -> None:
     assert register(client).status_code == 201
     original = services.verify_password
@@ -139,7 +140,7 @@ def test_login_cannot_issue_session_after_verifying_replaced_password(
 
     def verify_then_replace(password: str, encoded: str | None) -> bool:
         valid = original(password, encoded)
-        with next(Database(DATABASE_URL).sessions()) as db:
+        with next(database.sessions()) as db:
             account = db.scalar(select(Account))
             assert account is not None
             db.execute(

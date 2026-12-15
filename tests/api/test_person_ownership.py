@@ -3,7 +3,7 @@ from __future__ import annotations
 import threading
 from datetime import datetime
 
-from conftest import DATABASE_URL, csrf_headers, register
+from conftest import csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.infrastructure.database import Database
 from healthy.infrastructure.models import Account, Person, SessionRecord
@@ -30,7 +30,7 @@ def test_person_queries_are_owner_scoped_and_foreign_access_is_404(
     assert "Owner B" not in foreign.text
 
 
-def test_repeated_gets_do_not_write_or_refresh(client: TestClient) -> None:
+def test_repeated_gets_do_not_write_or_refresh(client: TestClient, database: Database) -> None:
     assert register(client).status_code == 201
     created = client.post(
         "/v1/persons",
@@ -39,8 +39,6 @@ def test_repeated_gets_do_not_write_or_refresh(client: TestClient) -> None:
     )
     assert created.status_code == 201
     default_person_id = client.get("/v1/persons").json()[0]["id"]
-
-    database = Database(DATABASE_URL)
 
     def snapshot() -> tuple[int, int, int, list[tuple[object, datetime]], list[object]]:
         with next(database.sessions()) as database_session:
@@ -69,8 +67,7 @@ def test_repeated_gets_do_not_write_or_refresh(client: TestClient) -> None:
     assert after == before
 
 
-def test_database_constraint_allows_only_one_concurrent_default_person() -> None:
-    database = Database(DATABASE_URL)
+def test_database_constraint_allows_only_one_concurrent_default_person(database: Database) -> None:
     with next(database.sessions()) as database_session:
         account = Account(
             normalized_email="concurrent@example.com",

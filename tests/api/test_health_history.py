@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from conftest import DATABASE_URL, ORIGIN, csrf_headers, register
+from conftest import ORIGIN, csrf_headers, register
 from fastapi.testclient import TestClient
 from healthy.infrastructure.database import Database
 from healthy.infrastructure.models import (
@@ -375,6 +375,7 @@ def test_history_preserves_person_isolation(client: TestClient) -> None:
 
 def test_history_get_is_zero_write_and_does_not_change_today_semantics(
     client: TestClient,
+    database: Database,
 ) -> None:
     assert register(client).status_code == 201
     person_id = _person_id(client)
@@ -405,8 +406,6 @@ def test_history_get_is_zero_write_and_does_not_change_today_semantics(
         observed_at=datetime.now(UTC).isoformat(),
     )
     assert outcome.status_code == 201
-
-    database = Database(DATABASE_URL)
 
     def snapshot() -> tuple[list[tuple[object, ...]], ...]:
         with next(database.sessions()) as database_session:

@@ -74,15 +74,23 @@ make inspect-backup BACKUP=/path/to/healthy-backup.sqlite3
 make restore BACKUP=/path/to/healthy-backup.sqlite3
 ```
 
-- `make backup` 在備份目錄建立新的、不覆寫既有檔案的 SQLite 備份。
-  **備份未加密**，請存放在私人位置（程式執行時也會印出此提醒）。
+- `make backup` 在備份目錄建立新的、不覆寫既有檔案的 SQLite 備份，
+  並寫入 checksum manifest（`<備份檔>.manifest.json`，權限 `0600`）。
+  **一般備份仍未加密**（加密備份格式與金鑰保管方式尚未裁定），
+  請存放在私人位置（程式執行時也會印出此提醒）。
 - `make inspect-backup` 以唯讀方式檢查備份檔的加密與權限狀態：
-  plain SQLite 會明確顯示未加密；非 plain SQLite 只會顯示無法確認
-  （可能是加密、損壞或非 Healthy 備份），不會誤報為已加密。權限
-  開放給其他使用者、或檔案非 plain SQLite 時，指令以非零狀態結束。
-- `make restore` 會先驗證備份檔，並要求在終端機輸入確認字串才會
-  取代現有資料庫；取代前會先保存一份 pre-restore safety copy，
-  該 safety copy 同樣未加密，確認提示與完成訊息都會揭露。
+  plain SQLite 會明確顯示未加密；Healthy 加密 safety copy 會顯示
+  已加密；其他非 plain SQLite 只會顯示無法確認，不會誤報為已加密。
+  權限開放給其他使用者、或檔案無法辨識時，指令以非零狀態結束。
+- `make restore` 會先驗證備份檔（manifest 存在時 checksum 不符
+  直接拒絕還原），並要求在終端機輸入確認字串才會取代現有資料庫；
+  取代前會先保存一份**已加密**的 pre-restore safety copy
+  （`healthy-before-restore-*.sqlite3.enc`，權限 `0600`，預設保留
+  最新 5 份）。加密金鑰由環境變數 `HEALTHY_BACKUP_KEY`
+  （base64 的 32-byte 金鑰）提供，Healthy 不儲存金鑰；未設定金鑰
+  時覆蓋既有資料庫的還原會 fail-closed 拒絕。金鑰遺失等同 safety
+  copy 無法還原，請妥善保管。詳見
+  [備份與還原 Runbook](docs/backup-restore-runbook.md)。
 
 ## 測試與驗證
 

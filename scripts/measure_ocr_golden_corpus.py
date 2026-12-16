@@ -28,12 +28,27 @@ from healthy.domain.report_intakes import (  # noqa: E402
 
 DEFAULT_CORPUS = ROOT / "tests" / "fixtures" / "ocr_golden_corpus.json"
 ALLOWED_PROVENANCE = {"synthetic", "anonymized"}
+ALLOWED_LANGUAGES = {"eng", "chi_tra"}
 # Guard rails against accidentally committing identifiable data: no email
-# addresses and no long digit runs (phone / record-number shaped) in samples.
+# addresses, long digit runs (phone / record-number shaped), Taiwan national
+# ID shape, or separator-grouped mobile numbers anywhere in a case (id,
+# lines, expected fields, notes), not only in the simulated OCR lines.
 _FORBIDDEN_PATTERNS = (
     re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
     re.compile(r"\d{9,}"),
+    re.compile(r"\b[A-Za-z][12]\d{8}\b"),
+    re.compile(r"\b09\d{2}[- ]\d{3}[- ]\d{3}\b"),
 )
+
+
+def _reject_identifiable(case_id: str, field: str, value: Any) -> None:
+    if not isinstance(value, str):
+        return
+    for pattern in _FORBIDDEN_PATTERNS:
+        if pattern.search(value):
+            raise CorpusError(
+                f"{case_id}: {field} looks like identifiable data and is rejected: {value!r}"
+            )
 
 
 class CorpusError(ValueError):
@@ -69,6 +84,21 @@ def validate_corpus(corpus: dict[str, Any]) -> list[dict[str, Any]]:
                 f"{case_id}: provenance must be one of {sorted(ALLOWED_PROVENANCE)}; "
                 "real health data is not allowed in the corpus"
             )
+        if case.get("provenance") == "anonymized":
+            # Anonymized samples are the only non-invented data allowed, and
+            # only with a recorded review; synthetic remains the default.
+            review = case.get("anonymization_review")
+            if not isinstance(review, str) or not review.strip():
+                raise CorpusError(
+                    f"{case_id}: anonymized provenance requires a non-empty "
+                    "anonymization_review note recording who reviewed it and how "
+                    "identifiers were removed"
+                )
+        if case.get("language") not in ALLOWED_LANGUAGES:
+            raise CorpusError(f"{case_id}: language must be one of {sorted(ALLOWED_LANGUAGES)}")
+        _reject_identifiable(case_id, "id", case_id)
+        _reject_identifiable(case_id, "known_gap", case.get("known_gap"))
+        _reject_identifiable(case_id, "anonymization_review", case.get("anonymization_review"))
         lines = case.get("lines")
         if not isinstance(lines, list) or not lines:
             raise CorpusError(f"{case_id}: lines must be a non-empty list")
@@ -76,11 +106,7 @@ def validate_corpus(corpus: dict[str, Any]) -> list[dict[str, Any]]:
             text = line.get("text")
             if not isinstance(text, str) or not text.strip():
                 raise CorpusError(f"{case_id}: every line needs non-empty text")
-            for pattern in _FORBIDDEN_PATTERNS:
-                if pattern.search(text):
-                    raise CorpusError(
-                        f"{case_id}: line looks like identifiable data and is rejected: {text!r}"
-                    )
+            _reject_identifiable(case_id, "line", text)
             confidence = line.get("confidence")
             if confidence is not None and not (
                 Decimal("0") <= _decimal(confidence, f"{case_id} confidence") <= Decimal("1")
@@ -93,6 +119,11 @@ def validate_corpus(corpus: dict[str, Any]) -> list[dict[str, Any]]:
             if not isinstance(item.get("code"), str) or not item["code"]:
                 raise CorpusError(f"{case_id}: expected items need a code")
             _decimal(item.get("value"), f"{case_id} expected value")
+            for field in ("code", "unit", "reference_range"):
+                value = item.get(field)
+                if value is not None and not isinstance(value, str):
+                    raise CorpusError(f"{case_id}: expected {field} must be a string or null")
+                _reject_identifiable(case_id, f"expected {field}", value)
     return cases
 
 

@@ -15,14 +15,16 @@
   opaque server session cookie、GET 唯讀、資料庫變更僅透過
   versioned migration。
 
-目前架構決策只有上述一份文件，尚未建立 ADR（Architecture Decision
-Record）目錄或編號制度；若決策數量增加，建議在 `docs/architecture/`
-下以日期或序號命名新文件，並回來更新本索引。
+架構決策採 ADR（Architecture Decision Record）編號制度，索引、編號
+規則與模板見 [architecture/README.md](architecture/README.md)；上述 P0
+文件登記為 ADR-0001（保留原檔名以免既有連結失效）。新增或取代決策
+時，依該索引的規則新增編號 ADR 並同步更新索引。
 
 ## OCR 量測
 
 - [ocr-golden-corpus.md](ocr-golden-corpus.md)：合成 OCR golden corpus
-  的樣本政策、量測方式與現況 baseline（precision / recall / F1）。
+  的樣本政策、量測方式與現況 baseline（parser v23、50 case、
+  173 預期候選、F1 0.9942，含刻意記錄的 known-gap；parser 層量測）。
 
 ## API contract
 

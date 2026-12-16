@@ -126,7 +126,8 @@ Legacy PostgreSQL 檢查（`make legacy-postgres-test`）是 opt-in 的，
 ## 文件索引
 
 - [docs/README.md](docs/README.md)：文件總索引
-- [docs/architecture/p0-identity-session-person.md](docs/architecture/p0-identity-session-person.md)：P0 身分、session 與 Person ownership 原則
+- [docs/architecture/README.md](docs/architecture/README.md)：ADR 索引與編號制度
+- [docs/architecture/p0-identity-session-person.md](docs/architecture/p0-identity-session-person.md)：P0 身分、session 與 Person ownership 原則（ADR-0001）
 - [contracts/openapi/healthy-v1.yaml](contracts/openapi/healthy-v1.yaml)：OpenAPI contract
 - [Makefile](Makefile)：本機執行、備份/還原與驗證指令的定義
 - [.github/workflows/ci.yml](.github/workflows/ci.yml)：CI 驗證流程

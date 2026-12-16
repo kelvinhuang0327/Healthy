@@ -87,6 +87,11 @@ skip，端到端數字以 CI 產出為準，不在本文件預填未量測的數
 
 ## 現況 baseline（2026-12-16 量測，parser 層級）
 
+本表與 `tests/fixtures/ocr_golden_corpus.json` 的 `baseline` 同步，
+對應 `PARSER_VERSION = "report-intake-parser-v23"`（PR #84 合併）；
+文件數字若與 corpus `baseline` 不一致，以 corpus 為準並修正本文件。
+歷史對照（Phase 4、F1 0.9787）見下方說明，不是現況。
+
 | 指標 | 數值 |
 |---|---|
 | Cases | 50（exact 49，exact_case_rate 0.9800） |

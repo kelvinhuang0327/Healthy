@@ -98,10 +98,6 @@ API typecheck（mypy）、API 測試（pytest）、OpenAPI parity、
 Web typecheck、Web lint、Web production build、Playwright 瀏覽器測試。
 CI（`.github/workflows/ci.yml`）以單一 `verify` job 執行相同組成的步驟。
 
-推送前可先執行 `make api-format` 自動修正 ruff 格式（CI 的 API lint 會擋下格式差異）；
-或安裝 pre-commit 後執行 `pre-commit install`，每次 commit 前自動跑同一組 ruff 檢查
-（設定在 `.pre-commit-config.yaml`，使用 `uv.lock` 鎖定的 ruff 版本）。
-
 個別指令：`make api-test`、`make api-lint`、`make api-typecheck`、
 `make openapi-check`、`make web-typecheck`、`make web-lint`、
 `make web-build`、`make browser-test`、`make migration-cycle`。
@@ -126,7 +122,8 @@ Legacy PostgreSQL 檢查（`make legacy-postgres-test`）是 opt-in 的，
 ## 文件索引
 
 - [docs/README.md](docs/README.md)：文件總索引
-- [docs/architecture/p0-identity-session-person.md](docs/architecture/p0-identity-session-person.md)：P0 身分、session 與 Person ownership 原則
+- [docs/architecture/README.md](docs/architecture/README.md)：ADR 索引與編號制度
+- [docs/architecture/p0-identity-session-person.md](docs/architecture/p0-identity-session-person.md)：P0 身分、session 與 Person ownership 原則（ADR-0001）
 - [contracts/openapi/healthy-v1.yaml](contracts/openapi/healthy-v1.yaml)：OpenAPI contract
 - [Makefile](Makefile)：本機執行、備份/還原與驗證指令的定義
 - [.github/workflows/ci.yml](.github/workflows/ci.yml)：CI 驗證流程

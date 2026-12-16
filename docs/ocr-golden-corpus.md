@@ -12,14 +12,9 @@
   （synthetic）或經匿名化審核的樣本，禁止放入真實健康報告或任何可識別
   個人的資料**。
 - 每個 case 必須標註 `provenance`（`synthetic` 或 `anonymized`）；
-  量測 script 會拒絕其他來源。`anonymized` 還必須附非空的
-  `anonymization_review`（記錄審核者與去識別方式），否則拒絕——合成
-  資料仍是預設，匿名化是需留痕的例外。護欄同時掃描 case 的所有欄位
-  （id、lines、expected、註記），拒絕 email、9 位以上連續數字
-  （電話／病歷號形狀）、台灣身分證字號形狀（`A123456789`）與分隔式
-  手機號碼（`0912-345-678`），作為誤提交的護欄；`language` 只接受
-  `eng`／`chi_tra`。
-- 目前 50 個 case 全為合成資料，涵蓋英文（eng）與繁體中文（chi_tra）、
+  量測 script 會拒絕其他來源，並拒絕含 email 或 9 位以上連續數字
+  （電話／病歷號形狀）的行，作為誤提交的護欄。
+- 目前 45 個 case 全為合成資料，涵蓋英文（eng）與繁體中文（chi_tra）、
   alias、參考範圍、低信心與未知標籤拒絕、信心門檻邊界、中英文單空格
   表格（含多字 alias 與單空格未知／敘述行拒絕）、全形字元（NFKC）、
   全形／半形中英混合面板、全形單空格列與緊湊單位、中文 alias 與
@@ -35,12 +30,7 @@
 波浪線參考範圍分隔符（`65〜99`、空格 `65 〜 99`）、中文「至」
 參考範圍分隔符（`65至99`、空格 `65 至 99`）、中文「到」
 參考範圍分隔符（`65到99`、空格 `65 到 99`）、龜甲括號
-（`〔〕`）參考範圍、雙書名號（`《》`）參考範圍、分隔符／緊湊版式
-（全形冒號、等號、無空格冒號、緊湊單位與百分比）、H／L／↑／`(H)`
-旗標與標籤／單位大小寫變體、中文血脂面板與表格標頭拒絕、頁首
-（Source／Report Date／Page）拒絕，以及一個刻意記錄的 known-gap
-case（管線分隔與編號列表列不被接受、tab 分隔的裸參考範圍被丟棄）
-等版式。
+（`〔〕`）參考範圍、雙書名號（`《》`）參考範圍等版式。
 
 ## 量測方式
 
@@ -58,52 +48,24 @@ uv run python scripts/measure_ocr_golden_corpus.py --format json
 - **exact_case_rate**：實際候選清單與 expected 完全一致的 case 比例。
 
 注意：這是 **parser 層級**量測（模擬 OCR 文字），不是端到端 Tesseract
-辨識準確率。端到端量測是另一支 script（見下節），兩者的 F1 量的是
-不同的東西，**分列呈現、不可平均或互相替代**。
+辨識準確率；真實影像 OCR 仍由既有合成 PDF／影像測試覆蓋。
 
-## 端到端 Tesseract 量測（H3，與 parser F1 分列）
+## 現況 baseline（2026-12-14 量測，parser v23）
 
-```bash
-uv run python scripts/measure_ocr_e2e_tesseract.py --format json
-uv run python scripts/measure_ocr_e2e_tesseract.py --output ocr-e2e-report.json
-```
-
-把 3 個合成面板（eng、chi_tra+eng、中英混合，各 3 個預期候選）渲染成
-影像，經真實 Tesseract（與報告匯入相同的擷取路徑）辨識後再 parse，
-以與 corpus 相同的候選配對規則計算 precision／recall／F1、
-field_exact_rate 與每面板平均行信心。JSON 輸出以
-`measurement_level: end_to_end_tesseract` 標記，parser 層 baseline 只放在
-分開的 `parser_level_reference` 欄位對照。工具（tesseract binary、
-eng／chi_tra 模型、CJK 字型）缺一即 exit 2 明確失敗，不假裝量測。
-
-CI 產出：既有 CI 已安裝 tesseract＋chi_tra＋fonts-noto-cjk 並跑
-`make api-test`，`tests/api/test_ocr_e2e_tesseract.py` 在 CI
-（`HEALTHY_REQUIRE_CI_OCR_FIXTURES=true`）缺工具時 fail 而非 skip，
-量測結果寫入 JSON 報告並 append 到 `$GITHUB_STEP_SUMMARY`，在 run
-頁面直接可見，無需修改 workflow。端到端 F1 下限 0.75 是迴歸地板
-（合成面板在 fixture 尺寸下應近乎完美），不是目標值；只能依 CI
-實測刻意調高，不可為讓紅燈變綠而調低。本機無 tesseract 時此測試
-skip，端到端數字以 CI 產出為準，不在本文件預填未量測的數字。
-
-## 現況 baseline（2026-12-16 量測，parser 層級）
+本表與 `tests/fixtures/ocr_golden_corpus.json` 的 `baseline` 同步，
+對應 `PARSER_VERSION = "report-intake-parser-v23"`（PR #84 合併）；
+文件數字若與 corpus `baseline` 不一致，以 corpus 為準並修正本文件。
+歷史對照（Phase 4、F1 0.9787）見下方說明，不是現況。
 
 | 指標 | 數值 |
 |---|---|
-| Cases | 50（exact 49，exact_case_rate 0.9800） |
-| Expected / actual candidates | 173 / 171 |
+| Parser | `report-intake-parser-v23` |
+| Cases | 45（exact 45，exact_case_rate 1.0000） |
+| Expected / actual candidates | 150 / 150 |
 | Precision | 1.0000 |
-| Recall | 0.9884 |
-| F1 | 0.9942 |
-| Field exact rate | 0.9827 |
-
-H2 擴充（45→50 case、150→173 預期候選）：新增 4 個 exact 版式 case
-（分隔符／緊湊、旗標與大小寫、中文血脂面板與標頭拒絕、頁首拒絕與
-中文面板）與 1 個刻意記錄的 known-gap case
-（`known-gap-table-separators`：管線分隔列與編號列表列不被接受、
-tab 分隔裸參考範圍被丟棄，3 個預期候選僅 1 個 parse 成功且非
-field-exact）。Recall／F1 低於 1.0 是**分母擴大後如實量測的缺口**，
-不是迴歸：原 45 case 仍全 exact。關閉此缺口需要刻意的 parser 變更
-與獨立審查，屆時同步更新 baseline 與對應測試。
+| Recall | 1.0000 |
+| F1 | 1.0000 |
+| Field exact rate | 1.0000 |
 
 Phase 5 關閉了 Phase 4 的已知缺口：英文單空格表格列（如
 `Glucose 92 mg/dL`）現在與中文相同，只在 exact known label 後接數字結果
@@ -142,7 +104,7 @@ exact，F1 維持 1.0000。Phase 11 關閉第一段非單字母的部分間隔
 為 `mE`。Parser（v13）把 Phase 10 規則放寬為有界兩段（第一段
 1–2 字母、第二段 1–3 字母），仍只在第二段緊接斜線分母時折疊，
 無分母的敘述字（如 `92 mm high`、`92 mg daily`）不被吞入單位；
-新增 2 個合成 case（含中文列與敘述／未知拒絕護欄）後為當時
+新增 2 個合成 case（含中文列與敘述／未知拒絕護欄）後為上表
 27 case、78 候選全 exact，F1 維持 1.0000。Phase 12 關閉無斜線
 壓力單位間隔缺口：探測證實 `k Pa` 單位被截斷為 `k`、`mm Hg`
 截斷為 `mm`、`m mHg` 截斷為 `m`。Parser（v14）只折疊大小寫敏感
@@ -205,7 +167,7 @@ exact，F1 維持 1.0000。Phase 20（以最新 main 重做）關閉雙書名號
 Parser（v23）在括號表新增 `《》`，只接受 reference-shaped
 雙書名號群組（`《H》` 等旗標不誤認為範圍，範圍內空格同方括號
 正規化，與龜甲括號同規則）；新增 2 個合成 case（含中文列與
-旗標／未知／敘述拒絕護欄）後為當時 45 case、150 候選全
+旗標／未知／敘述拒絕護欄）後為上表 45 case、150 候選全
 exact，F1 維持 1.0000。仍未涵蓋：白名單外無斜線的部分
 間隔單位（如 `m Eq` 無分母、與敘述字不可區分）與緊跟間隔單位後
 的單字母旗標（與單位字母本身不可區分）。
@@ -216,7 +178,9 @@ exact，F1 維持 1.0000。仍未涵蓋：白名單外無斜線的部分
   （含改善）都會失敗，必須在同一 PR 內刻意更新 `baseline` 並說明原因。
 - 新增 case 時優先補版式／語言覆蓋缺口，並維持合成資料政策。
 - 相關測試：`tests/api/test_ocr_golden_corpus.py`（baseline 一致性、
-  合成資料與 provenance 護欄、英文單空格缺口已關閉、歷代版式 case
-  exact、H2 版式 case exact 與 known-gap 如實量測）與
-  `tests/api/test_ocr_e2e_tesseract.py`（端到端 Tesseract 量測，
-  CI 缺工具 fail、產出 JSON 與 step summary）。
+  合成資料護欄、英文單空格缺口已關閉、全形／混合邊界、方括號參考
+  範圍與單位斜線空格、黑括號參考範圍、單位字母間空格、部分間隔
+  單位（含第一段非單字母）、無斜線壓力單位間隔、波浪號參考範圍
+  分隔符、單字元不等號參考界、破折號變體參考範圍分隔符、
+  波浪線參考範圍分隔符、中文「至」／「到」參考範圍分隔符、
+  龜甲括號、雙書名號參考範圍 case exact）。

@@ -1,17 +1,17 @@
 {
   "baseline": {
-    "actual_candidates": 150,
-    "cases": 45,
-    "exact_case_rate": 1.0,
-    "exact_cases": 45,
-    "expected_candidates": 150,
-    "f1": 1.0,
-    "field_exact_rate": 1.0,
-    "measured_on": "2026-12-14",
-    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim. Phase 20 (redone on latest main, parser v23): corpus grew from 43 to 45 synthetic cases covering double angle bracket (U+300A/U+300B) reference ranges (compact, spaced, inequality and labelled forms), Chinese rows, and flag/unknown/narrative rejection guards. Main parser v22 had no double angle bracket entry, so double-angle-bracketed ranges were dropped entirely (reference_range None; NFKC does not fold U+300A/U+300B, unlike fullwidth brackets); the parser now accepts reference-shaped double angle groups via the bracket table like tortoise-shell brackets (parser v23); a bracketed flag (《H》) remains rejected. Update deliberately when parser or corpus changes.",
+    "actual_candidates": 171,
+    "cases": 50,
+    "exact_case_rate": 0.98,
+    "exact_cases": 49,
+    "expected_candidates": 173,
+    "f1": 0.9942,
+    "field_exact_rate": 0.9827,
+    "measured_on": "2026-12-16",
+    "note": "Parser-level measurement over simulated OCR text; not an end-to-end Tesseract accuracy claim (see scripts/measure_ocr_e2e_tesseract.py for the separate end-to-end measurement). H2 expansion: corpus grew from 45 to 50 synthetic cases (150 to 173 expected candidates) covering separator/compact layouts (fullwidth colon, equals sign, no-space colon, compact unit, compact percent), H/L/arrow/(H) flags and label/unit case variants, a Chinese lipid panel with table-header rejection, and page-header rejection with a Chinese panel; all 49 non-gap cases are exact. One deliberate known-gap case (known-gap-table-separators) records that pipe-separated and numbered-list rows are not accepted and a tab-separated bare reference range is dropped, so recall/F1 are below 1.0 by measurement, not by regression: the previous 45 cases remain exact. Provenance guards also tightened (anonymized requires an anonymization_review note; identifiable-data patterns scan every case field). Update deliberately when parser or corpus changes.",
     "precision": 1.0,
-    "recall": 1.0,
-    "true_positives": 150
+    "recall": 0.9884,
+    "true_positives": 171
   },
   "cases": [
     {
@@ -2074,6 +2074,298 @@
         {
           "confidence": "0.90",
           "text": "Glucose monitoring 92 mg/dL 《65-99》"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "93"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "94"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "95"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": "<6.5",
+          "unit": "%",
+          "value": "5.8"
+        }
+      ],
+      "id": "eng-separator-and-compact-layouts",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.96",
+          "text": "Glucose：92 mg/dL (65-99)"
+        },
+        {
+          "confidence": "0.95",
+          "text": "Glucose = 93 mg/dL (65-99)"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Glucose:94 mg/dL (65-99)"
+        },
+        {
+          "confidence": "0.93",
+          "text": "Glucose: 95mg/dL (65-99)"
+        },
+        {
+          "confidence": "0.92",
+          "text": "HbA1c: 5.8% (<6.5)"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "112"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "60"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "112"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "112"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "MG/DL",
+          "value": "92"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dl",
+          "value": "93"
+        }
+      ],
+      "id": "eng-flag-and-case-layouts",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.96",
+          "text": "Glucose: 112 mg/dL H (65-99)"
+        },
+        {
+          "confidence": "0.95",
+          "text": "Glucose: 60 mg/dL L (65-99)"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Glucose: 112 mg/dL ↑ (65-99)"
+        },
+        {
+          "confidence": "0.93",
+          "text": "Glucose: 112 mg/dL (H) (65-99)"
+        },
+        {
+          "confidence": "0.92",
+          "text": "GLUCOSE: 92 MG/DL (65-99)"
+        },
+        {
+          "confidence": "0.91",
+          "text": "glucose: 93 mg/dl (65-99)"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "TOTAL_CHOLESTEROL",
+          "reference_range": "<200",
+          "unit": "mg/dL",
+          "value": "180"
+        },
+        {
+          "code": "TRIGLYCERIDES",
+          "reference_range": "<150",
+          "unit": "mg/dL",
+          "value": "150"
+        },
+        {
+          "code": "HDL",
+          "reference_range": ">40",
+          "unit": "mg/dL",
+          "value": "55"
+        },
+        {
+          "code": "LDL",
+          "reference_range": "<130",
+          "unit": "mg/dL",
+          "value": "110"
+        },
+        {
+          "code": "URIC_ACID",
+          "reference_range": "3.5-7.2",
+          "unit": "mg/dL",
+          "value": "6.0"
+        }
+      ],
+      "id": "chi-lipid-panel-and-header-rejections",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.96",
+          "text": "檢驗項目 結果 單位 參考值"
+        },
+        {
+          "confidence": "0.95",
+          "text": "空腹血糖: 92 mg/dL (65-99)"
+        },
+        {
+          "confidence": "0.94",
+          "text": "總膽固醇: 180 mg/dL (<200)"
+        },
+        {
+          "confidence": "0.93",
+          "text": "三酸甘油酯: 150 mg/dL (<150)"
+        },
+        {
+          "confidence": "0.92",
+          "text": "高密度脂蛋白膽固醇: 55 mg/dL (>40)"
+        },
+        {
+          "confidence": "0.91",
+          "text": "低密度脂蛋白膽固醇: 110 mg/dL (<130)"
+        },
+        {
+          "confidence": "0.90",
+          "text": "尿酸: 6.0 mg/dL (3.5-7.2)"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "HEMOGLOBIN_A1C",
+          "reference_range": null,
+          "unit": "%",
+          "value": "5.8"
+        },
+        {
+          "code": "HEMOGLOBIN",
+          "reference_range": "12.0-16.0",
+          "unit": "g/dL",
+          "value": "14.0"
+        }
+      ],
+      "id": "mixed-page-header-and-chi-panel",
+      "language": "chi_tra",
+      "lines": [
+        {
+          "confidence": "0.96",
+          "text": "Source: Synthetic Golden Lab"
+        },
+        {
+          "confidence": "0.95",
+          "text": "Report Date: 2026-10-01"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Page 1 of 2"
+        },
+        {
+          "confidence": "0.93",
+          "text": "血糖: 92 mg/dL (65-99)"
+        },
+        {
+          "confidence": "0.92",
+          "text": "糖化血紅素: 5.8 %"
+        },
+        {
+          "confidence": "0.91",
+          "text": "血紅素: 14.0 g/dL (12.0-16.0)"
+        }
+      ],
+      "provenance": "synthetic"
+    },
+    {
+      "expected": [
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "92"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "93"
+        },
+        {
+          "code": "GLUCOSE",
+          "reference_range": "65-99",
+          "unit": "mg/dL",
+          "value": "95"
+        }
+      ],
+      "id": "known-gap-table-separators",
+      "known_gap": "Pipe-separated table rows and numbered-list rows are not accepted as field lines, and a tab-separated bare reference range is dropped (value/unit still parse). Recorded as a measured gap, not a parser fix; closing it needs a deliberate parser change with its own review.",
+      "language": "eng",
+      "lines": [
+        {
+          "confidence": "0.96",
+          "text": "Glucose | 92 | mg/dL | 65-99"
+        },
+        {
+          "confidence": "0.95",
+          "text": "1. Glucose: 93 mg/dL (65-99)"
+        },
+        {
+          "confidence": "0.94",
+          "text": "Glucose\t95\tmg/dL\t65-99"
         }
       ],
       "provenance": "synthetic"

@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import base64
+import hashlib
+import json
+import os
 import sqlite3
 import stat
 from contextlib import closing
@@ -14,6 +18,11 @@ from healthy.local_data import (
     LocalDataError,
     RestoreCancelled,
     RestorePlan,
+    _backup_key_from_environment,
+    _decrypt_bytes,
+    _encrypt_bytes,
+    _manifest_path,
+    _prune_safety_copies,
     _restore_prompt,
     create_backup,
     database_operation_lock,
@@ -28,6 +37,14 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 
 ROOT = Path(__file__).resolve().parents[2]
+TEST_BACKUP_KEY = bytes(range(32))
+
+
+@pytest.fixture(autouse=True)
+def _backup_key_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Restore over an existing database fails closed without a key (H7)."""
+    monkeypatch.setenv("HEALTHY_BACKUP_KEY", base64.b64encode(TEST_BACKUP_KEY).decode("ascii"))
+    monkeypatch.delenv("HEALTHY_SAFETY_COPY_RETENTION", raising=False)
 
 
 def _database_url(path: Path) -> str:
@@ -57,6 +74,18 @@ def _create_healthy_database(path: Path, marker: str) -> None:
             )
     finally:
         engine.dispose()
+
+
+def _safety_marker(path: Path) -> str:
+    """Decrypt an encrypted safety copy to a temp file and read its marker."""
+    plaintext = _decrypt_bytes(TEST_BACKUP_KEY, path.read_bytes())
+    assert plaintext.startswith(b"SQLite format 3\x00")
+    decrypted = path.with_name(f"{path.name}.decrypted-test")
+    decrypted.write_bytes(plaintext)
+    try:
+        return _marker(decrypted)
+    finally:
+        decrypted.unlink(missing_ok=True)
 
 
 def _marker(path: Path) -> str:
@@ -163,7 +192,7 @@ def test_restore_prompt_requires_exact_database_confirmation(
     assert _restore_prompt(plan)
     output = capsys.readouterr().out
     assert "backup is unencrypted" in output
-    assert "safety copy is also unencrypted" in output
+    assert "safety copy is encrypted" in output
     monkeypatch.setattr("builtins.input", lambda _prompt: "RESTORE")
     assert not _restore_prompt(plan)
 
@@ -275,7 +304,7 @@ def test_restore_keeps_pre_restore_copy_and_uses_validated_backup(tmp_path: Path
     assert result.safety_backup is not None and result.safety_backup.is_file()
     assert stat.S_IMODE(result.safety_backup.stat().st_mode) == 0o600
     assert _marker(database) == "backup synthetic data"
-    assert _marker(result.safety_backup) == "current synthetic data"
+    assert _safety_marker(result.safety_backup) == "current synthetic data"
 
 
 def test_backup_restore_round_trip_drill(tmp_path: Path) -> None:
@@ -300,7 +329,7 @@ def test_backup_restore_round_trip_drill(tmp_path: Path) -> None:
 
     assert _marker(database) == "data at backup time"
     assert result.safety_backup is not None
-    assert _marker(result.safety_backup) == "changed after backup"
+    assert _safety_marker(result.safety_backup) == "changed after backup"
     with closing(sqlite3.connect(database)) as connection, connection:
         assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
@@ -342,3 +371,312 @@ def test_invalid_restore_file_leaves_database_untouched(tmp_path: Path) -> None:
 def test_local_backup_rejects_non_file_or_non_sqlite_configuration(database_url: str) -> None:
     with pytest.raises(LocalDataError):
         sqlite_database_path(database_url)
+
+
+# --- H7: encrypted safety copy + 0600 + retention; H8: manifest/checksum ---
+
+
+def test_safety_copy_is_encrypted_private_and_manifested(tmp_path: Path) -> None:
+    database = tmp_path / "healthy.db"
+    source = tmp_path / "selected.sqlite3"
+    backup_directory = tmp_path / "private-backups"
+    _create_healthy_database(database, "current synthetic data")
+    _create_healthy_database(source, "backup synthetic data")
+
+    previous_umask = os.umask(0)
+    try:
+        result = restore_database(
+            _database_url(database),
+            source,
+            backup_directory,
+            confirm=lambda _plan: True,
+        )
+    finally:
+        os.umask(previous_umask)
+
+    assert result.safety_backup is not None
+    safety = result.safety_backup
+    assert safety.name.endswith(".sqlite3.enc")
+    assert not safety.read_bytes().startswith(b"SQLite format 3\x00")
+    assert b"current synthetic data" not in safety.read_bytes()
+    assert stat.S_IMODE(safety.stat().st_mode) == 0o600
+    manifest_path = _manifest_path(safety)
+    assert stat.S_IMODE(manifest_path.stat().st_mode) == 0o600
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["kind"] == "before-restore"
+    assert manifest["encrypted"] is True
+    assert manifest["sha256"] == hashlib.sha256(safety.read_bytes()).hexdigest()
+    assert manifest["size_bytes"] == safety.stat().st_size
+    inspection = inspect_backup(safety)
+    assert inspection.is_healthy_encrypted
+    assert not inspection.is_plain_sqlite
+    assert inspection.permissions_private
+    assert local_data_main(["inspect-backup", "--file", str(safety)]) == 0
+    assert _safety_marker(safety) == "current synthetic data"
+
+
+def test_backup_writes_manifest_and_stays_plain_sqlite(tmp_path: Path) -> None:
+    """Regular backups remain plaintext until H5/H6; H8 adds the checksum."""
+    database = tmp_path / "healthy.db"
+    _create_healthy_database(database, "synthetic source")
+
+    backup = create_backup(_database_url(database), tmp_path / "private-backups")
+
+    manifest = json.loads(_manifest_path(backup).read_text(encoding="utf-8"))
+    assert manifest["kind"] == "backup"
+    assert manifest["encrypted"] is False
+    assert manifest["sha256"] == hashlib.sha256(backup.read_bytes()).hexdigest()
+    assert stat.S_IMODE(_manifest_path(backup).stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize(
+    "key_value",
+    [None, "", "not-base64!!", base64.b64encode(b"too short").decode("ascii")],
+)
+def test_restore_without_valid_backup_key_fails_closed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    key_value: str | None,
+) -> None:
+    database = tmp_path / "healthy.db"
+    source = tmp_path / "selected.sqlite3"
+    backup_directory = tmp_path / "private-backups"
+    _create_healthy_database(database, "current synthetic data")
+    _create_healthy_database(source, "backup synthetic data")
+    if key_value is None:
+        monkeypatch.delenv("HEALTHY_BACKUP_KEY")
+    else:
+        monkeypatch.setenv("HEALTHY_BACKUP_KEY", key_value)
+
+    with pytest.raises(LocalDataError, match="HEALTHY_BACKUP_KEY"):
+        restore_database(
+            _database_url(database),
+            source,
+            backup_directory,
+            confirm=lambda _plan: pytest.fail("must fail before prompting"),
+        )
+
+    assert _marker(database) == "current synthetic data"
+    assert not backup_directory.exists()
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [
+        "magic",
+        "nonce",
+        "ciphertext",
+        "tag",
+        "truncate",
+        "append",
+    ],
+)
+def test_encrypted_safety_copy_tampering_fails_closed(tamper: str) -> None:
+    blob = bytearray(_encrypt_bytes(TEST_BACKUP_KEY, b"synthetic plaintext"))
+    if tamper == "magic":
+        blob[0] ^= 0xFF
+    elif tamper == "nonce":
+        blob[20] ^= 0xFF
+    elif tamper == "ciphertext":
+        blob[-40] ^= 0xFF
+    elif tamper == "tag":
+        blob[-1] ^= 0xFF
+    elif tamper == "truncate":
+        blob = blob[:-1]
+    else:
+        blob += b"x"
+
+    with pytest.raises(LocalDataError):
+        _decrypt_bytes(TEST_BACKUP_KEY, bytes(blob))
+
+
+def test_encrypted_safety_copy_wrong_key_fails_closed() -> None:
+    blob = _encrypt_bytes(TEST_BACKUP_KEY, b"synthetic plaintext")
+    with pytest.raises(LocalDataError, match="failed authentication"):
+        _decrypt_bytes(bytes(reversed(range(32))), blob)
+    assert _decrypt_bytes(TEST_BACKUP_KEY, blob) == b"synthetic plaintext"
+
+
+def test_restore_from_encrypted_safety_copy_drill(tmp_path: Path) -> None:
+    """Restore drill (H8 runbook): undo a restore using its safety copy."""
+    database = tmp_path / "healthy.db"
+    source = tmp_path / "selected.sqlite3"
+    backup_directory = tmp_path / "private-backups"
+    _create_healthy_database(database, "before first restore")
+    _create_healthy_database(source, "first restore data")
+
+    first = restore_database(
+        _database_url(database),
+        source,
+        backup_directory,
+        confirm=lambda _plan: True,
+    )
+    assert _marker(database) == "first restore data"
+    assert first.safety_backup is not None
+
+    second = restore_database(
+        _database_url(database),
+        first.safety_backup,
+        backup_directory,
+        confirm=lambda _plan: True,
+    )
+
+    assert _marker(database) == "before first restore"
+    assert second.safety_backup is not None
+    assert _safety_marker(second.safety_backup) == "first restore data"
+
+
+@pytest.mark.parametrize(
+    "corruption",
+    ["checksum", "size", "invalid-json", "unsupported-format", "symlink-manifest"],
+)
+def test_restore_refuses_manifest_checksum_mismatch(
+    tmp_path: Path,
+    corruption: str,
+) -> None:
+    database = tmp_path / "healthy.db"
+    backup_directory = tmp_path / "private-backups"
+    _create_healthy_database(database, "data at backup time")
+    backup = create_backup(_database_url(database), backup_directory)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("UPDATE synthetic_probe SET value = ?", ("current data",))
+    manifest_path = _manifest_path(backup)
+    if corruption == "checksum":
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["sha256"] = "0" * 64
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    elif corruption == "size":
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["size_bytes"] += 1
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    elif corruption == "invalid-json":
+        manifest_path.write_text("not json", encoding="utf-8")
+    elif corruption == "unsupported-format":
+        manifest_path.write_text(json.dumps({"format": 99}), encoding="utf-8")
+    else:
+        target = tmp_path / "elsewhere.json"
+        target.write_text(manifest_path.read_text(encoding="utf-8"), encoding="utf-8")
+        manifest_path.unlink()
+        manifest_path.symlink_to(target)
+
+    with pytest.raises(LocalDataError, match="restore refused|checksum does not match"):
+        restore_database(
+            _database_url(database),
+            backup,
+            backup_directory,
+            confirm=lambda _plan: pytest.fail("must refuse before prompting"),
+        )
+
+    assert _marker(database) == "current data"
+
+
+def test_restore_refuses_tampered_backup_file_with_manifest(tmp_path: Path) -> None:
+    database = tmp_path / "healthy.db"
+    backup_directory = tmp_path / "private-backups"
+    _create_healthy_database(database, "data at backup time")
+    backup = create_backup(_database_url(database), backup_directory)
+    payload = bytearray(backup.read_bytes())
+    payload[-1] ^= 0xFF
+    backup.write_bytes(bytes(payload))
+
+    with pytest.raises(LocalDataError, match="checksum does not match"):
+        restore_database(
+            _database_url(database),
+            backup,
+            backup_directory,
+            confirm=lambda _plan: pytest.fail("must refuse before prompting"),
+        )
+
+    assert _marker(database) == "data at backup time"
+
+
+@pytest.mark.parametrize(
+    ("existing", "keep", "expected_remaining"),
+    [(0, 5, 0), (3, 5, 3), (5, 5, 5), (8, 5, 5), (4, 1, 1), (4, 2, 2)],
+)
+def test_safety_copy_retention_prunes_oldest(
+    tmp_path: Path,
+    existing: int,
+    keep: int,
+    expected_remaining: int,
+) -> None:
+    directory = tmp_path / "private-backups"
+    directory.mkdir(mode=0o700)
+    copies = []
+    for index in range(existing):
+        copy = directory / f"healthy-before-restore-2026010{index}T000000Z-aaaa.sqlite3.enc"
+        copy.write_bytes(b"synthetic")
+        copy.chmod(0o600)
+        _manifest_path(copy).write_text("{}", encoding="utf-8")
+        os.utime(copy, ns=(index + 1, index + 1))
+        copies.append(copy)
+    protect = copies[-1] if copies else directory / "none.sqlite3.enc"
+
+    removed = _prune_safety_copies(directory, keep=keep, protect=protect)
+
+    remaining = sorted(directory.glob("healthy-before-restore-*.sqlite3.enc"))
+    assert len(remaining) == expected_remaining
+    assert len(removed) == existing - expected_remaining
+    if copies:
+        assert protect in remaining
+    for gone in removed:
+        assert not _manifest_path(gone).exists()
+
+
+def test_restore_applies_safety_retention_from_environment(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("HEALTHY_SAFETY_COPY_RETENTION", "2")
+    database = tmp_path / "healthy.db"
+    source = tmp_path / "selected.sqlite3"
+    backup_directory = tmp_path / "private-backups"
+    _create_healthy_database(database, "current synthetic data")
+    _create_healthy_database(source, "backup synthetic data")
+
+    for _ in range(3):
+        restore_database(
+            _database_url(database),
+            source,
+            backup_directory,
+            confirm=lambda _plan: True,
+        )
+
+    remaining = list(backup_directory.glob("healthy-before-restore-*.sqlite3.enc"))
+    assert len(remaining) == 2
+    for copy in remaining:
+        assert _manifest_path(copy).is_file()
+
+
+@pytest.mark.parametrize("retention", ["0", "-1", "many"])
+def test_invalid_safety_retention_fails_closed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    retention: str,
+) -> None:
+    monkeypatch.setenv("HEALTHY_SAFETY_COPY_RETENTION", retention)
+    database = tmp_path / "healthy.db"
+    source = tmp_path / "selected.sqlite3"
+    _create_healthy_database(database, "current synthetic data")
+    _create_healthy_database(source, "backup synthetic data")
+
+    with pytest.raises(LocalDataError, match="HEALTHY_SAFETY_COPY_RETENTION"):
+        restore_database(
+            _database_url(database),
+            source,
+            tmp_path / "private-backups",
+            confirm=lambda _plan: True,
+        )
+
+    assert _marker(database) == "current synthetic data"
+
+
+def test_generate_backup_key_command(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert local_data_main(["generate-backup-key"]) == 0
+    generated = capsys.readouterr().out.strip()
+    monkeypatch.setenv("HEALTHY_BACKUP_KEY", generated)
+    key = _backup_key_from_environment()
+    assert key is not None and len(key) == 32

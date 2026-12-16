@@ -1,7 +1,12 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import fcntl
+import hashlib
+import hmac
+import json
 import os
 import secrets
 import sqlite3
@@ -27,8 +32,23 @@ from healthy.infrastructure.database import Base
 ROOT = Path(__file__).resolve().parents[3]
 ALEMBIC_CONFIG = ROOT / "migrations" / "alembic.ini"
 BACKUP_DIR_ENV = "HEALTHY_BACKUP_DIR"
+# Interim key-injection point for the encrypted pre-restore safety copy
+# (H7). How the key is custodied (keychain, passphrase, KMS) is the still
+# undecided H5 decision; this module only requires the operator to supply
+# a base64-encoded 32-byte key through the environment and never stores it.
+BACKUP_KEY_ENV = "HEALTHY_BACKUP_KEY"
+SAFETY_RETENTION_ENV = "HEALTHY_SAFETY_COPY_RETENTION"
+DEFAULT_SAFETY_RETENTION = 5
 SQLITE_FILE_HEADER = b"SQLite format 3\x00"
+ENCRYPTED_MAGIC = b"HEALTHY-ENC1\n"
+MANIFEST_SUFFIX = ".manifest.json"
+_NONCE_LENGTH = 16
+_TAG_LENGTH = hashlib.sha256().digest_size
 UNENCRYPTED_BACKUP_NOTICE = "The SQLite backup is unencrypted; keep it in a private location."
+ENCRYPTED_SAFETY_NOTICE = (
+    "The pre-restore safety copy is encrypted; keep HEALTHY_BACKUP_KEY "
+    "safe or the safety copy cannot be restored."
+)
 
 
 class LocalDataError(RuntimeError):
@@ -57,6 +77,7 @@ class BackupInspection:
     path: Path
     is_plain_sqlite: bool
     permissions_private: bool
+    is_healthy_encrypted: bool = False
 
 
 def sqlite_database_path(database_url: str) -> Path:
@@ -191,6 +212,209 @@ def _validate_database(path: Path, *, require_current_schema: bool) -> None:
         ) from error
 
 
+def _backup_key_from_environment() -> bytes | None:
+    """Return the operator-supplied safety-copy key, or None if unset.
+
+    The value is never echoed in errors or logs. Custody of the key is
+    deliberately not decided here (see BACKUP_KEY_ENV).
+    """
+    configured = os.getenv(BACKUP_KEY_ENV, "").strip()
+    if not configured:
+        return None
+    padded = configured + "=" * (-len(configured) % 4)
+    try:
+        key = base64.b64decode(padded.translate(str.maketrans("-_", "+/")), validate=True)
+    except (binascii.Error, ValueError) as error:
+        raise LocalDataError(f"{BACKUP_KEY_ENV} must be a base64-encoded 32-byte key.") from error
+    if len(key) != 32:
+        raise LocalDataError(f"{BACKUP_KEY_ENV} must decode to exactly 32 bytes.")
+    return key
+
+
+def _require_backup_key(reason: str) -> bytes:
+    key = _backup_key_from_environment()
+    if key is None:
+        raise LocalDataError(
+            f"{reason} requires an encrypted safety copy, but {BACKUP_KEY_ENV} "
+            "is not set. Generate one with `healthy-local-data generate-backup-key`, "
+            "store it in a private location, and retry; nothing was changed."
+        )
+    return key
+
+
+def _derive_key(key: bytes, label: bytes) -> bytes:
+    return hmac.new(key, label, hashlib.sha256).digest()
+
+
+def _keystream(encryption_key: bytes, nonce: bytes, length: int) -> bytes:
+    blocks = []
+    counter = 0
+    produced = 0
+    while produced < length:
+        block = hmac.new(
+            encryption_key, nonce + counter.to_bytes(8, "big"), hashlib.sha256
+        ).digest()
+        blocks.append(block)
+        produced += len(block)
+        counter += 1
+    return b"".join(blocks)[:length]
+
+
+def _xor(data: bytes, keystream: bytes) -> bytes:
+    return bytes(byte ^ mask for byte, mask in zip(data, keystream, strict=True))
+
+
+def _encrypt_bytes(key: bytes, plaintext: bytes) -> bytes:
+    """Authenticated encryption with stdlib primitives only.
+
+    HMAC-SHA256 in counter mode as the keystream PRF, encrypt-then-MAC
+    with independently derived keys. The tag is verified before any
+    decryption, so a wrong key or any tampering fails closed.
+    """
+    nonce = secrets.token_bytes(_NONCE_LENGTH)
+    ciphertext = _xor(
+        plaintext,
+        _keystream(_derive_key(key, b"healthy-enc-v1"), nonce, len(plaintext)),
+    )
+    header = ENCRYPTED_MAGIC + nonce
+    tag = hmac.new(
+        _derive_key(key, b"healthy-mac-v1"), header + ciphertext, hashlib.sha256
+    ).digest()
+    return header + ciphertext + tag
+
+
+def _decrypt_bytes(key: bytes, blob: bytes) -> bytes:
+    minimum = len(ENCRYPTED_MAGIC) + _NONCE_LENGTH + _TAG_LENGTH
+    if len(blob) < minimum or not blob.startswith(ENCRYPTED_MAGIC):
+        raise LocalDataError("This is not a Healthy encrypted safety copy; it was not restored.")
+    header = blob[: len(ENCRYPTED_MAGIC) + _NONCE_LENGTH]
+    nonce = header[len(ENCRYPTED_MAGIC) :]
+    ciphertext, tag = blob[len(header) : -_TAG_LENGTH], blob[-_TAG_LENGTH:]
+    expected = hmac.new(
+        _derive_key(key, b"healthy-mac-v1"), header + ciphertext, hashlib.sha256
+    ).digest()
+    if not hmac.compare_digest(tag, expected):
+        raise LocalDataError(
+            "The encrypted safety copy failed authentication (wrong "
+            f"{BACKUP_KEY_ENV} or corrupted file); it was not restored."
+        )
+    return _xor(
+        ciphertext,
+        _keystream(_derive_key(key, b"healthy-enc-v1"), nonce, len(ciphertext)),
+    )
+
+
+def _is_encrypted_file(path: Path) -> bool:
+    with path.open("rb") as handle:
+        return handle.read(len(ENCRYPTED_MAGIC)) == ENCRYPTED_MAGIC
+
+
+def _manifest_path(path: Path) -> Path:
+    return path.with_name(f"{path.name}{MANIFEST_SUFFIX}")
+
+
+def _write_manifest(path: Path, *, kind: str, encrypted: bool) -> Path:
+    payload = path.read_bytes()
+    manifest = {
+        "format": 1,
+        "kind": kind,
+        "encrypted": encrypted,
+        "sha256": hashlib.sha256(payload).hexdigest(),
+        "size_bytes": len(payload),
+        "created_at": datetime.now(UTC).isoformat(),
+    }
+    manifest_path = _manifest_path(path)
+    descriptor, staged_name = tempfile.mkstemp(
+        prefix=".healthy-manifest-", suffix=".json", dir=path.parent
+    )
+    staged = Path(staged_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(manifest, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+        staged.chmod(0o600)
+        try:
+            os.link(staged, manifest_path)
+        except FileExistsError as error:
+            raise LocalDataError(
+                f"Refusing to overwrite the existing manifest: {manifest_path}."
+            ) from error
+        manifest_path.chmod(0o600)
+        return manifest_path
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def _verify_manifest_if_present(path: Path) -> bool:
+    """Refuse restore when a sidecar manifest disagrees with the file."""
+    manifest_path = _manifest_path(path)
+    if not manifest_path.exists() and not manifest_path.is_symlink():
+        return False
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise LocalDataError(
+            f"Backup manifest is not a regular file: {manifest_path}; restore refused."
+        )
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise LocalDataError(
+            f"Backup manifest cannot be read or parsed: {manifest_path}; restore refused."
+        ) from error
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("format") != 1
+        or not isinstance(manifest.get("sha256"), str)
+        or not isinstance(manifest.get("size_bytes"), int)
+    ):
+        raise LocalDataError(
+            f"Backup manifest has an unsupported format: {manifest_path}; restore refused."
+        )
+    payload = path.read_bytes()
+    if len(payload) != manifest["size_bytes"] or not hmac.compare_digest(
+        hashlib.sha256(payload).hexdigest(), manifest["sha256"]
+    ):
+        raise LocalDataError(
+            "Backup checksum does not match its manifest; the file may be "
+            "corrupted or tampered with, so restore was refused and the "
+            "current database was not changed."
+        )
+    return True
+
+
+def _safety_retention() -> int:
+    configured = os.getenv(SAFETY_RETENTION_ENV, "").strip()
+    if not configured:
+        return DEFAULT_SAFETY_RETENTION
+    try:
+        retention = int(configured)
+    except ValueError as error:
+        raise LocalDataError(f"{SAFETY_RETENTION_ENV} must be a positive integer.") from error
+    if retention < 1:
+        raise LocalDataError(f"{SAFETY_RETENTION_ENV} must be at least 1.")
+    return retention
+
+
+def _prune_safety_copies(directory: Path, *, keep: int, protect: Path) -> list[Path]:
+    copies = sorted(
+        directory.glob("healthy-before-restore-*.sqlite3.enc"),
+        key=lambda candidate: (candidate.stat().st_mtime_ns, candidate.name),
+    )
+    excess = copies[: max(0, len(copies) - keep)]
+    removed: list[Path] = []
+    for candidate in excess:
+        if candidate == protect:
+            continue
+        try:
+            candidate.unlink()
+            _manifest_path(candidate).unlink(missing_ok=True)
+        except OSError as error:
+            raise LocalDataError(
+                f"Could not prune the old safety copy {candidate}; nothing was restored."
+            ) from error
+        removed.append(candidate)
+    return removed
+
+
 def _make_private_directory(directory: Path) -> Path:
     resolved = directory.expanduser().resolve()
     missing: list[Path] = []
@@ -216,9 +440,9 @@ def _make_private_directory(directory: Path) -> Path:
     return resolved
 
 
-def _new_backup_path(directory: Path, label: str) -> Path:
+def _new_backup_path(directory: Path, label: str, *, suffix: str = ".sqlite3") -> Path:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    return directory / f"healthy-{label}-{stamp}-{secrets.token_hex(4)}.sqlite3"
+    return directory / f"healthy-{label}-{stamp}-{secrets.token_hex(4)}{suffix}"
 
 
 def _copy_database(source: Path, destination: Path) -> None:
@@ -247,6 +471,7 @@ def _create_snapshot(
     label: str,
     destination: Path | None = None,
     require_current_schema: bool,
+    encrypt_key: bytes | None = None,
 ) -> Path:
     directory = _make_private_directory(backup_directory)
     backup_path = destination or _new_backup_path(directory, label)
@@ -260,11 +485,24 @@ def _create_snapshot(
     )
     os.close(descriptor)
     staged = Path(staged_name)
+    final_staged: Path | None = None
     try:
         _copy_database(source, staged)
         _validate_database(staged, require_current_schema=require_current_schema)
+        publish = staged
+        if encrypt_key is not None:
+            descriptor, final_name = tempfile.mkstemp(
+                prefix=".healthy-safety-",
+                suffix=".sqlite3.enc",
+                dir=directory,
+            )
+            final_staged = Path(final_name)
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(_encrypt_bytes(encrypt_key, staged.read_bytes()))
+            final_staged.chmod(0o600)
+            publish = final_staged
         try:
-            os.link(staged, backup_path)
+            os.link(publish, backup_path)
         except FileExistsError as error:
             raise LocalDataError(
                 f"Refusing to overwrite the existing backup file: {backup_path}. "
@@ -274,9 +512,17 @@ def _create_snapshot(
             raise LocalDataError(
                 "The backup folder does not support safe, non-overwriting file creation."
             ) from error
+        try:
+            backup_path.chmod(0o600)
+            _write_manifest(backup_path, kind=label, encrypted=encrypt_key is not None)
+        except LocalDataError, OSError:
+            backup_path.unlink(missing_ok=True)
+            raise
         return backup_path
     finally:
         staged.unlink(missing_ok=True)
+        if final_staged is not None:
+            final_staged.unlink(missing_ok=True)
 
 
 def create_backup(database_url: str, backup_directory: Path) -> Path:
@@ -317,14 +563,17 @@ def inspect_backup(backup_file: Path) -> BackupInspection:
     source = _restore_source_path(backup_file)
     try:
         with source.open("rb") as handle:
-            header = handle.read(len(SQLITE_FILE_HEADER))
+            header = handle.read(max(len(SQLITE_FILE_HEADER), len(ENCRYPTED_MAGIC)))
         mode = stat.S_IMODE(source.stat().st_mode)
     except OSError as error:
         raise LocalDataError(f"Backup file cannot be read: {source}.") from error
     return BackupInspection(
         path=source,
-        is_plain_sqlite=header == SQLITE_FILE_HEADER,
+        is_plain_sqlite=header[: len(SQLITE_FILE_HEADER)] == SQLITE_FILE_HEADER,
         permissions_private=not mode & 0o077,
+        # Our own magic header is the only thing ever reported as
+        # encrypted; any other non-SQLite file stays "cannot confirm".
+        is_healthy_encrypted=header[: len(ENCRYPTED_MAGIC)] == ENCRYPTED_MAGIC,
     )
 
 
@@ -386,9 +635,19 @@ def restore_database(
         raise LocalDataError("The backup file cannot be the live database file.")
     if not database_path.parent.is_dir():
         raise LocalDataError(f"Database folder is missing: {database_path.parent}.")
+    _verify_manifest_if_present(source)
+    source_encrypted = _is_encrypted_file(source)
 
     with database_operation_lock(database_url):
         current_identity = _file_identity(database_path)
+        # Fail closed before staging or prompting: replacing an existing
+        # database requires an encrypted safety copy, and restoring an
+        # encrypted safety copy requires its key.
+        backup_key: bytes | None = None
+        if current_identity is not None:
+            backup_key = _require_backup_key("Restore over an existing database")
+        elif source_encrypted:
+            backup_key = _require_backup_key("Restoring an encrypted safety copy")
         stage_descriptor, stage_name = tempfile.mkstemp(
             prefix=".healthy-restore-",
             suffix=".sqlite3",
@@ -398,7 +657,13 @@ def restore_database(
         staged = Path(stage_name)
         staged_exists = True
         try:
-            _copy_database(source, staged)
+            if source_encrypted:
+                if backup_key is None:  # pragma: no cover - guarded above
+                    raise LocalDataError("Encrypted safety copy requires a key.")
+                staged.write_bytes(_decrypt_bytes(backup_key, source.read_bytes()))
+                staged.chmod(0o600)
+            else:
+                _copy_database(source, staged)
             _validate_database(staged, require_current_schema=False)
             _upgrade_staged_database(staged)
             _validate_database(staged, require_current_schema=True)
@@ -406,7 +671,9 @@ def restore_database(
             safety_backup: Path | None = None
             if current_identity is not None:
                 safety_directory = backup_directory.expanduser().resolve()
-                safety_backup = _new_backup_path(safety_directory, "before-restore")
+                safety_backup = _new_backup_path(
+                    safety_directory, "before-restore", suffix=".sqlite3.enc"
+                )
             plan = RestorePlan(source=source, target=database_path, safety_backup=safety_backup)
             if not confirm(plan):
                 raise RestoreCancelled("Restore cancelled; the current database was not changed.")
@@ -426,6 +693,12 @@ def restore_database(
                     label="before-restore",
                     destination=safety_backup,
                     require_current_schema=False,
+                    encrypt_key=backup_key,
+                )
+                _prune_safety_copies(
+                    safety_backup.parent,
+                    keep=_safety_retention(),
+                    protect=safety_backup,
                 )
 
             if current_identity is not None:
@@ -487,7 +760,7 @@ def _restore_prompt(plan: RestorePlan) -> bool:
         print("The database does not exist yet; there is no current database to snapshot.")
     else:
         print(f"A private pre-restore safety copy will be saved at: {plan.safety_backup}")
-        print("The pre-restore safety copy is also unencrypted.")
+        print(ENCRYPTED_SAFETY_NOTICE)
     expected = f"RESTORE {plan.target.name}"
     try:
         response = input(f"Type `{expected}` to continue: ").strip()
@@ -513,6 +786,10 @@ def main(argv: list[str] | None = None) -> int:
         "--directory", required=True, type=Path, help="private local Healthy data directory"
     )
     subcommands.add_parser("backup", help="create a new, non-overwriting local backup")
+    subcommands.add_parser(
+        "generate-backup-key",
+        help="print a new base64 HEALTHY_BACKUP_KEY value (store it privately)",
+    )
     inspect_parser = subcommands.add_parser(
         "inspect-backup",
         help="read-only check of a backup's encryption and permission status",
@@ -530,6 +807,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.operation == "generate-backup-key":
+            print(base64.b64encode(secrets.token_bytes(32)).decode("ascii"))
+            print(
+                "Store this key in a private location; Healthy never saves it, "
+                "and safety copies cannot be restored without it.",
+                file=sys.stderr,
+            )
+            return 0
+
         if args.operation == "prepare":
             data_directory = _make_private_directory(args.directory)
             print(f"Healthy local data directory ready: {data_directory}")
@@ -538,7 +824,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.operation == "inspect-backup":
             inspection = inspect_backup(args.file)
             print(f"Backup file: {inspection.path}")
-            if inspection.is_plain_sqlite:
+            if inspection.is_healthy_encrypted:
+                print("Encryption: Healthy encrypted safety copy.")
+            elif inspection.is_plain_sqlite:
                 print("Encryption: unencrypted (plain SQLite).")
                 print(UNENCRYPTED_BACKUP_NOTICE)
             else:
@@ -550,7 +838,8 @@ def main(argv: list[str] | None = None) -> int:
                 print("Permissions: private (not accessible by other users).")
             else:
                 print("Warning: permissions allow other users to access this backup file.")
-            return 0 if inspection.is_plain_sqlite and inspection.permissions_private else 2
+            recognizable = inspection.is_plain_sqlite or inspection.is_healthy_encrypted
+            return 0 if recognizable and inspection.permissions_private else 2
 
         database_url = os.getenv("HEALTHY_DATABASE_URL", "")
         backup_directory = _backup_directory_from_environment()
@@ -583,7 +872,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Healthy database restored: {restore_result.target}")
     if restore_result.safety_backup is not None:
         print(f"Pre-restore safety copy: {restore_result.safety_backup}")
-        print("The pre-restore safety copy is unencrypted; keep it in a private location.")
+        print(ENCRYPTED_SAFETY_NOTICE)
     return 0
 
 

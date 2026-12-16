@@ -1,6 +1,7 @@
 # ADR-0003: 僅本機 loopback 執行；備份未加密為已知限制，須明確揭露
 
-- 狀態：Accepted（已知限制待取代）
+- 狀態：Accepted（已知限制部分取代：pre-restore safety copy 已加密，
+  一般備份仍未加密，見下）
 - 日期：2026-12-16（回填既有決策與限制）
 
 ## 背景
@@ -28,7 +29,11 @@ Healthy 是在本機執行的健康資料管理工具，repo 內沒有 productio
 
 ## 重看條件
 
-- 備份金鑰保管方式裁定並實作加密備份（含 safety copy）後，
-  以新 ADR 取代本 ADR 的備份段落。
+- 2026-12-16（H7+H8）：safety copy 已加密（金鑰經
+  `HEALTHY_BACKUP_KEY` 環境注入、權限 `0600`、retention 預設 5 份），
+  備份與 safety copy 皆有 checksum manifest、不符拒絕還原。金鑰
+  保管方式（H5）與一般備份加密格式（H6）仍未裁定，本 ADR 的
+  「一般備份未加密須揭露」限制維持；H5/H6 裁定並落地後以新 ADR
+  取代本 ADR 的備份段落。
 - Production/TLS 定位裁定後，以新 ADR 記錄對外服務的威脅模型
   與部署方式；未裁定前維持 loopback-only。

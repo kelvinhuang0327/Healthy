@@ -70,26 +70,30 @@ make local     # 準備本機資料庫並啟動 API 與 Web
 
 ```bash
 make backup
-make inspect-backup BACKUP=/path/to/healthy-backup.sqlite3
-make restore BACKUP=/path/to/healthy-backup.sqlite3
+make inspect-backup BACKUP=/path/to/healthy-backup.sqlite3.enc
+make restore BACKUP=/path/to/healthy-backup.sqlite3.enc
 ```
 
-- `make backup` 在備份目錄建立新的、不覆寫既有檔案的 SQLite 備份，
-  並寫入 checksum manifest（`<備份檔>.manifest.json`，權限 `0600`）。
-  **一般備份仍未加密**（加密備份格式與金鑰保管方式尚未裁定），
-  請存放在私人位置（程式執行時也會印出此提醒）。
+- `make backup` 在備份目錄建立新的、不覆寫既有檔案的**雙層信封
+  加密**備份（`.sqlite3.enc`，權限 `0600`），並寫入 checksum
+  manifest。隨機資料金鑰分別被 macOS Keychain 與 Healthy
+  passphrase（終端機 prompt、echo off、最短 12 字元）包裹，任一
+  憑證可還原；passphrase 請存密碼管理器 + 紙本 recovery 信封，
+  兩者與 Keychain 全失時備份不可救（無後門，見 ADR-0005）。
 - `make inspect-backup` 以唯讀方式檢查備份檔的加密與權限狀態：
-  plain SQLite 會明確顯示未加密；Healthy 加密 safety copy 會顯示
-  已加密；其他非 plain SQLite 只會顯示無法確認，不會誤報為已加密。
+  雙層加密備份明確顯示已加密；plain SQLite 明確顯示未加密；其他
+  非 plain SQLite 只會顯示無法確認，不會誤報為已加密。
   權限開放給其他使用者、或檔案無法辨識時，指令以非零狀態結束。
 - `make restore` 會先驗證備份檔（manifest 存在時 checksum 不符
   直接拒絕還原），並要求在終端機輸入確認字串才會取代現有資料庫；
-  取代前會先保存一份**已加密**的 pre-restore safety copy
+  取代前會先保存一份**雙層加密**的 pre-restore safety copy
   （`healthy-before-restore-*.sqlite3.enc`，權限 `0600`，預設保留
-  最新 5 份）。加密金鑰由環境變數 `HEALTHY_BACKUP_KEY`
-  （base64 的 32-byte 金鑰）提供，Healthy 不儲存金鑰；未設定金鑰
-  時覆蓋既有資料庫的還原會 fail-closed 拒絕。金鑰遺失等同 safety
-  copy 無法還原，請妥善保管。詳見
+  最新 5 份）。還原預設以 Keychain 解密來源備份，異地副本可用
+  `restore --passphrase` 以 passphrase 解密；缺憑證或憑證錯誤時
+  fail-closed 拒絕、現有資料庫不變。舊版 v1 safety copy 仍可用
+  `HEALTHY_BACKUP_KEY` 還原。明文舊備份可用
+  `retire-plaintext-backups` 加密後移除，passphrase 輪替用
+  `rewrap-backup`。詳見
   [備份與還原 Runbook](docs/backup-restore-runbook.md)。
 
 ## 測試與驗證
@@ -125,7 +129,7 @@ Legacy PostgreSQL 檢查（`make legacy-postgres-test`）是 opt-in 的，
 ## 已知限制
 
 - 僅提供本機執行方式；repo 內沒有 production 部署、TLS 或對外服務的設定與文件。
-- 本機備份為未加密的 SQLite 檔案，安全性取決於存放位置。
+- 備份為雙層信封加密（Keychain + passphrase，ADR-0005）；本機資料庫本身未加密，安全性取決於存放位置與 FileVault。
 - Node 版本被鎖定為 `24.18.0`，其他 24.x 版本會被 `make node-check` 擋下。
 - OCR 需額外的系統套件（Tesseract 與語言包）與 `report-ocr` extra，
   `make install` 本身不安裝系統套件。

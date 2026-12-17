@@ -10,8 +10,9 @@
 |---|---|---|---|
 | ADR-0001 | Modular monolith、Account/Person 界線、opaque server session、GET 唯讀、versioned migration | Accepted | [p0-identity-session-person.md](p0-identity-session-person.md)（既有檔名，保留以免連結失效） |
 | ADR-0002 | OCR golden corpus 只用合成資料，parser 層 baseline 為變更閘門 | Accepted | [adr-0002-ocr-golden-corpus-baseline.md](adr-0002-ocr-golden-corpus-baseline.md) |
-| ADR-0003 | 僅本機 loopback 執行；備份未加密為已知限制，須明確揭露 | Accepted（已知限制待取代） | [adr-0003-local-only-and-backup-disclosure.md](adr-0003-local-only-and-backup-disclosure.md) |
+| ADR-0003 | 僅本機 loopback 執行；備份未加密為已知限制，須明確揭露 | Accepted（備份未加密限制已由 ADR-0005 取代） | [adr-0003-local-only-and-backup-disclosure.md](adr-0003-local-only-and-backup-disclosure.md) |
 | ADR-0004 | Checked-in OpenAPI contract 與 runtime 產出比對（parity gate） | Accepted | [adr-0004-checked-in-openapi-contract.md](adr-0004-checked-in-openapi-contract.md) |
+| ADR-0005 | 備份雙層信封加密（Keychain + passphrase） | Accepted（取代 ADR-0003 備份未加密限制） | [adr-0005-encrypted-backup-dual-key-custody.md](adr-0005-encrypted-backup-dual-key-custody.md) |
 
 ## 編號與狀態規則
 

@@ -24,20 +24,39 @@ from healthy.local_data import (
     _manifest_path,
     _prune_safety_copies,
     _restore_prompt,
-    create_backup,
     database_operation_lock,
+    decrypt_envelope,
+    encrypt_envelope,
     inspect_backup,
-    restore_database,
+    retire_plaintext_backups,
+    rewrap_backup_file,
+    rewrap_envelope_passphrase,
     sqlite_database_path,
 )
+from healthy.local_data import create_backup as _create_backup
 from healthy.local_data import (
     main as local_data_main,
 )
+from healthy.local_data import restore_database as _restore_database
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 
 ROOT = Path(__file__).resolve().parents[2]
 TEST_BACKUP_KEY = bytes(range(32))
+TEST_PASSPHRASE = "synthetic-healthy-passphrase"  # noqa: S105 - synthetic test value
+TEST_KEYCHAIN_KEY = bytes(reversed(range(32)))
+
+
+def create_backup(database_url, backup_directory, **kwargs):
+    kwargs.setdefault("passphrase", TEST_PASSPHRASE)
+    kwargs.setdefault("keychain_key", TEST_KEYCHAIN_KEY)
+    return _create_backup(database_url, backup_directory, **kwargs)
+
+
+def restore_database(database_url, backup_file, backup_directory, **kwargs):
+    kwargs.setdefault("passphrase", TEST_PASSPHRASE)
+    kwargs.setdefault("keychain_key", TEST_KEYCHAIN_KEY)
+    return _restore_database(database_url, backup_file, backup_directory, **kwargs)
 
 
 @pytest.fixture(autouse=True)
@@ -78,7 +97,7 @@ def _create_healthy_database(path: Path, marker: str) -> None:
 
 def _safety_marker(path: Path) -> str:
     """Decrypt an encrypted safety copy to a temp file and read its marker."""
-    plaintext = _decrypt_bytes(TEST_BACKUP_KEY, path.read_bytes())
+    plaintext = decrypt_envelope(path.read_bytes(), passphrase=TEST_PASSPHRASE)
     assert plaintext.startswith(b"SQLite format 3\x00")
     decrypted = path.with_name(f"{path.name}.decrypted-test")
     decrypted.write_bytes(plaintext)
@@ -120,9 +139,8 @@ def test_backup_creates_private_non_overwriting_sqlite_snapshot(tmp_path: Path) 
     assert first.is_file() and second.is_file()
     assert stat.S_IMODE(first.stat().st_mode) == 0o600
     assert stat.S_IMODE(backup_directory.stat().st_mode) == 0o700
-    assert _marker(first) == "synthetic source"
-    with closing(sqlite3.connect(first)) as connection, connection:
-        assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+    assert _safety_marker(first) == "synthetic source"
+    assert not first.read_bytes().startswith(b"SQLite format 3\x00")
 
 
 def test_backup_refuses_a_backup_folder_open_to_other_users(tmp_path: Path) -> None:
@@ -169,7 +187,7 @@ def test_backup_collision_does_not_overwrite_existing_file(
     _create_healthy_database(database, "synthetic source")
     monkeypatch.setattr(
         "healthy.local_data._new_backup_path",
-        lambda _directory, _label: occupied,
+        lambda _directory, _label, suffix=".sqlite3": occupied,
     )
 
     with pytest.raises(LocalDataError, match="Refusing to overwrite"):
@@ -191,13 +209,12 @@ def test_restore_prompt_requires_exact_database_confirmation(
     monkeypatch.setattr("builtins.input", lambda _prompt: "RESTORE healthy.db")
     assert _restore_prompt(plan)
     output = capsys.readouterr().out
-    assert "backup is unencrypted" in output
-    assert "safety copy is encrypted" in output
+    assert "safety copy is dual-wrapped encrypted" in output
     monkeypatch.setattr("builtins.input", lambda _prompt: "RESTORE")
     assert not _restore_prompt(plan)
 
 
-def test_inspect_backup_reports_unencrypted_private_plain_sqlite(
+def test_inspect_backup_reports_dual_wrapped_encrypted_backup(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -208,11 +225,15 @@ def test_inspect_backup_reports_unencrypted_private_plain_sqlite(
     inspection = inspect_backup(backup)
 
     assert inspection.path == backup.resolve()
-    assert inspection.is_plain_sqlite
+    assert not inspection.is_plain_sqlite
+    assert inspection.is_healthy_encrypted
+    assert inspection.is_dual_wrapped
     assert inspection.permissions_private
+    assert backup.name.endswith(".sqlite3.enc")
+    assert b"synthetic source" not in backup.read_bytes()
     assert local_data_main(["inspect-backup", "--file", str(backup)]) == 0
     output = capsys.readouterr().out
-    assert "Encryption: unencrypted (plain SQLite)." in output
+    assert "Encryption: encrypted backup (dual-wrapped" in output
     assert "Permissions: private" in output
 
 
@@ -409,14 +430,15 @@ def test_safety_copy_is_encrypted_private_and_manifested(tmp_path: Path) -> None
     assert manifest["size_bytes"] == safety.stat().st_size
     inspection = inspect_backup(safety)
     assert inspection.is_healthy_encrypted
+    assert inspection.is_dual_wrapped
     assert not inspection.is_plain_sqlite
     assert inspection.permissions_private
     assert local_data_main(["inspect-backup", "--file", str(safety)]) == 0
     assert _safety_marker(safety) == "current synthetic data"
 
 
-def test_backup_writes_manifest_and_stays_plain_sqlite(tmp_path: Path) -> None:
-    """Regular backups remain plaintext until H5/H6; H8 adds the checksum."""
+def test_backup_writes_manifest_and_is_encrypted(tmp_path: Path) -> None:
+    """H6: regular backups are dual-wrapped encrypted, manifest checksummed."""
     database = tmp_path / "healthy.db"
     _create_healthy_database(database, "synthetic source")
 
@@ -424,36 +446,38 @@ def test_backup_writes_manifest_and_stays_plain_sqlite(tmp_path: Path) -> None:
 
     manifest = json.loads(_manifest_path(backup).read_text(encoding="utf-8"))
     assert manifest["kind"] == "backup"
-    assert manifest["encrypted"] is False
+    assert manifest["encrypted"] is True
     assert manifest["sha256"] == hashlib.sha256(backup.read_bytes()).hexdigest()
     assert stat.S_IMODE(_manifest_path(backup).stat().st_mode) == 0o600
 
 
 @pytest.mark.parametrize(
-    "key_value",
-    [None, "", "not-base64!!", base64.b64encode(b"too short").decode("ascii")],
+    "credentials",
+    [
+        {"passphrase": None, "keychain_key": TEST_KEYCHAIN_KEY},
+        {"passphrase": TEST_PASSPHRASE, "keychain_key": None},
+        {"passphrase": None, "keychain_key": None},
+        {"passphrase": "short", "keychain_key": TEST_KEYCHAIN_KEY},
+        {"passphrase": TEST_PASSPHRASE, "keychain_key": b"too short"},
+    ],
 )
-def test_restore_without_valid_backup_key_fails_closed(
+def test_restore_without_dual_wrap_credentials_fails_closed(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    key_value: str | None,
+    credentials: dict,
 ) -> None:
     database = tmp_path / "healthy.db"
     source = tmp_path / "selected.sqlite3"
     backup_directory = tmp_path / "private-backups"
     _create_healthy_database(database, "current synthetic data")
     _create_healthy_database(source, "backup synthetic data")
-    if key_value is None:
-        monkeypatch.delenv("HEALTHY_BACKUP_KEY")
-    else:
-        monkeypatch.setenv("HEALTHY_BACKUP_KEY", key_value)
 
-    with pytest.raises(LocalDataError, match="HEALTHY_BACKUP_KEY"):
+    with pytest.raises(LocalDataError):
         restore_database(
             _database_url(database),
             source,
             backup_directory,
             confirm=lambda _plan: pytest.fail("must fail before prompting"),
+            **credentials,
         )
 
     assert _marker(database) == "current synthetic data"
@@ -680,3 +704,209 @@ def test_generate_backup_key_command(
     monkeypatch.setenv("HEALTHY_BACKUP_KEY", generated)
     key = _backup_key_from_environment()
     assert key is not None and len(key) == 32
+
+
+# --- H6: dual-wrapped envelope (Keychain + passphrase, ADR-0005) ---
+
+
+def test_envelope_decrypts_with_either_credential() -> None:
+    blob = encrypt_envelope(
+        b"synthetic plaintext",
+        kind="backup",
+        passphrase=TEST_PASSPHRASE,
+        keychain_key=TEST_KEYCHAIN_KEY,
+    )
+    assert not blob.startswith(b"SQLite format 3\x00")
+    assert decrypt_envelope(blob, passphrase=TEST_PASSPHRASE) == b"synthetic plaintext"
+    assert decrypt_envelope(blob, keychain_key=TEST_KEYCHAIN_KEY) == b"synthetic plaintext"
+
+
+@pytest.mark.parametrize(
+    "credential",
+    [
+        {"passphrase": "wrong-passphrase-value"},
+        {"keychain_key": bytes(range(32))},
+        {},
+    ],
+)
+def test_envelope_wrong_credential_fails_closed(credential: dict) -> None:
+    blob = encrypt_envelope(
+        b"synthetic plaintext",
+        kind="backup",
+        passphrase=TEST_PASSPHRASE,
+        keychain_key=TEST_KEYCHAIN_KEY,
+    )
+    with pytest.raises(LocalDataError, match="failed authentication"):
+        decrypt_envelope(blob, **credential)
+
+
+@pytest.mark.parametrize("tamper", ["magic", "header", "ciphertext", "tag", "truncate", "append"])
+def test_envelope_tampering_fails_closed(tamper: str) -> None:
+    blob = bytearray(
+        encrypt_envelope(
+            b"synthetic plaintext",
+            kind="backup",
+            passphrase=TEST_PASSPHRASE,
+            keychain_key=TEST_KEYCHAIN_KEY,
+        )
+    )
+    if tamper == "magic":
+        blob[0] ^= 0xFF
+    elif tamper == "header":
+        blob[40] ^= 0xFF
+    elif tamper == "ciphertext":
+        blob[-40] ^= 0xFF
+    elif tamper == "tag":
+        blob[-1] ^= 0xFF
+    elif tamper == "truncate":
+        blob = blob[:-1]
+    else:
+        blob += b"x"
+    with pytest.raises(LocalDataError):
+        decrypt_envelope(bytes(blob), passphrase=TEST_PASSPHRASE)
+    with pytest.raises(LocalDataError):
+        decrypt_envelope(bytes(blob), keychain_key=TEST_KEYCHAIN_KEY)
+
+
+def test_envelope_rejects_short_passphrase_and_bad_keychain_key() -> None:
+    with pytest.raises(LocalDataError, match="at least 12"):
+        encrypt_envelope(b"x", kind="backup", passphrase="short", keychain_key=TEST_KEYCHAIN_KEY)
+    with pytest.raises(LocalDataError, match="32 bytes"):
+        encrypt_envelope(b"x", kind="backup", passphrase=TEST_PASSPHRASE, keychain_key=b"short")
+
+
+def test_envelope_hostile_scrypt_parameters_fail_closed() -> None:
+    blob = encrypt_envelope(
+        b"synthetic plaintext",
+        kind="backup",
+        passphrase=TEST_PASSPHRASE,
+        keychain_key=TEST_KEYCHAIN_KEY,
+    )
+    assert b'"n":32768' in blob
+    hostile = blob.replace(b'"n":32768', b'"n":999999')
+    with pytest.raises(LocalDataError):
+        decrypt_envelope(hostile, passphrase=TEST_PASSPHRASE)
+
+
+def test_rewrap_rotates_passphrase_and_keeps_keychain_wrap() -> None:
+    blob = encrypt_envelope(
+        b"synthetic plaintext",
+        kind="backup",
+        passphrase=TEST_PASSPHRASE,
+        keychain_key=TEST_KEYCHAIN_KEY,
+    )
+    rotated = rewrap_envelope_passphrase(
+        blob, old_passphrase=TEST_PASSPHRASE, new_passphrase="new-synthetic-passphrase"
+    )
+    assert decrypt_envelope(rotated, passphrase="new-synthetic-passphrase") == (
+        b"synthetic plaintext"
+    )
+    assert decrypt_envelope(rotated, keychain_key=TEST_KEYCHAIN_KEY) == (b"synthetic plaintext")
+    with pytest.raises(LocalDataError):
+        decrypt_envelope(rotated, passphrase=TEST_PASSPHRASE)
+    with pytest.raises(LocalDataError):
+        rewrap_envelope_passphrase(
+            blob,
+            old_passphrase="wrong-passphrase-value",
+            new_passphrase="new-synthetic-passphrase",
+        )
+
+
+def test_retire_plaintext_backups_encrypts_then_removes(tmp_path: Path) -> None:
+    backup_directory = tmp_path / "private-backups"
+    backup_directory.mkdir(mode=0o700)
+    plain = backup_directory / "healthy-backup-20260101T000000Z-aaaa.sqlite3"
+    _create_healthy_database(plain, "retire synthetic data")
+    plain.chmod(0o600)
+    original = plain.read_bytes()
+
+    retired = retire_plaintext_backups(
+        backup_directory, passphrase=TEST_PASSPHRASE, keychain_key=TEST_KEYCHAIN_KEY
+    )
+
+    assert len(retired) == 1
+    assert not plain.exists()
+    assert decrypt_envelope(retired[0].read_bytes(), passphrase=TEST_PASSPHRASE) == original
+    assert stat.S_IMODE(retired[0].stat().st_mode) == 0o600
+    manifest = json.loads(_manifest_path(retired[0]).read_text(encoding="utf-8"))
+    assert manifest["encrypted"] is True
+
+
+def test_retire_refuses_mismatched_existing_encrypted_twin(tmp_path: Path) -> None:
+    backup_directory = tmp_path / "private-backups"
+    backup_directory.mkdir(mode=0o700)
+    plain = backup_directory / "healthy-backup-20260101T000000Z-aaaa.sqlite3"
+    _create_healthy_database(plain, "retire synthetic data")
+    plain.chmod(0o600)
+    twin = plain.with_name(f"{plain.name}.enc")
+    twin.write_bytes(
+        encrypt_envelope(
+            b"different synthetic bytes",
+            kind="backup",
+            passphrase=TEST_PASSPHRASE,
+            keychain_key=TEST_KEYCHAIN_KEY,
+        )
+    )
+    twin.chmod(0o600)
+
+    with pytest.raises(LocalDataError, match="does not match"):
+        retire_plaintext_backups(
+            backup_directory, passphrase=TEST_PASSPHRASE, keychain_key=TEST_KEYCHAIN_KEY
+        )
+    assert plain.exists() and twin.exists()
+
+
+def test_rewrap_backup_file_refreshes_manifest(tmp_path: Path) -> None:
+    database = tmp_path / "healthy.db"
+    _create_healthy_database(database, "synthetic source")
+    backup = create_backup(_database_url(database), tmp_path / "private-backups")
+
+    rewrap_backup_file(
+        backup,
+        old_passphrase=TEST_PASSPHRASE,
+        new_passphrase="new-synthetic-passphrase",
+    )
+
+    manifest = json.loads(_manifest_path(backup).read_text(encoding="utf-8"))
+    assert manifest["sha256"] == hashlib.sha256(backup.read_bytes()).hexdigest()
+    plaintext = decrypt_envelope(backup.read_bytes(), passphrase="new-synthetic-passphrase")
+    assert plaintext.startswith(b"SQLite format 3\x00")
+
+
+def test_restore_encrypted_backup_with_passphrase_only(tmp_path: Path) -> None:
+    """Off-site path: source decrypts by passphrase, no Keychain needed for it."""
+    database = tmp_path / "healthy.db"
+    backup_directory = tmp_path / "private-backups"
+    _create_healthy_database(database, "data at backup time")
+    backup = create_backup(_database_url(database), backup_directory)
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("UPDATE synthetic_probe SET value = ?", ("changed",))
+
+    restore_database(
+        _database_url(database),
+        backup,
+        backup_directory,
+        confirm=lambda _plan: True,
+        keychain_key=bytes(range(32)),  # not the source's keychain key
+        source_passphrase=TEST_PASSPHRASE,
+    )
+    assert _marker(database) == "data at backup time"
+
+
+def test_restore_legacy_v1_safety_copy_still_works(tmp_path: Path) -> None:
+    database = tmp_path / "healthy.db"
+    backup_directory = tmp_path / "private-backups"
+    legacy_source = tmp_path / "healthy-before-restore-legacy.sqlite3.enc"
+    _create_healthy_database(database, "current synthetic data")
+    legacy_plain = tmp_path / "legacy-plain.sqlite3"
+    _create_healthy_database(legacy_plain, "legacy safety data")
+    legacy_source.write_bytes(_encrypt_bytes(TEST_BACKUP_KEY, legacy_plain.read_bytes()))
+    legacy_source.chmod(0o600)
+
+    restore_database(
+        _database_url(database),
+        legacy_source,
+        backup_directory,
+        confirm=lambda _plan: True,
+    )
+    assert _marker(database) == "legacy safety data"

@@ -913,7 +913,7 @@
         "title": "HealthActionSummary",
         "type": "object"
       },
-      "HealthAnalyticsMetricSummary": {
+      "HealthAnalyticsLabTrend": {
         "properties": {
           "change_percent": {
             "anyOf": [
@@ -924,13 +924,20 @@
                 "type": "null"
               }
             ],
+            "description": "Theil-Sen change over the observed span as a percentage of the median value. Null without a usable trend or when the median is zero.",
             "title": "Change Percent"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
           },
           "direction": {
             "enum": [
               "up",
               "down",
               "stable",
+              "unclear",
+              "insufficient_data",
               "no_data"
             ],
             "title": "Direction",
@@ -962,13 +969,64 @@
             ],
             "title": "Last Value"
           },
-          "metric": {
-            "title": "Metric",
-            "type": "string"
+          "max_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Value"
+          },
+          "median_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Value"
+          },
+          "min_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Value"
+          },
+          "other_units": {
+            "description": "Other units recorded for this code, summarized as separate lab trends.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Other Units",
+            "type": "array"
           },
           "points": {
             "title": "Points",
             "type": "integer"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/HealthAnalyticsPoint"
+            },
+            "title": "Series",
+            "type": "array"
           },
           "slope_per_day": {
             "anyOf": [
@@ -979,6 +1037,155 @@
                 "type": "null"
               }
             ],
+            "description": "Theil-Sen slope per day. Null for insufficient_data, unclear and no_data.",
+            "title": "Slope Per Day"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "points",
+          "first_value",
+          "last_value",
+          "median_value",
+          "min_value",
+          "max_value",
+          "change_percent",
+          "slope_per_day",
+          "direction",
+          "series",
+          "code",
+          "label",
+          "unit",
+          "other_units"
+        ],
+        "title": "HealthAnalyticsLabTrend",
+        "type": "object"
+      },
+      "HealthAnalyticsMetricSummary": {
+        "properties": {
+          "change_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Theil-Sen change over the observed span as a percentage of the median value. Null without a usable trend or when the median is zero.",
+            "title": "Change Percent"
+          },
+          "chart": {
+            "description": "Metrics with the same chart value are drawn together.",
+            "title": "Chart",
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "up",
+              "down",
+              "stable",
+              "unclear",
+              "insufficient_data",
+              "no_data"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "first_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Value"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Value"
+          },
+          "max_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Value"
+          },
+          "median_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Value"
+          },
+          "metric": {
+            "title": "Metric",
+            "type": "string"
+          },
+          "min_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Value"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/HealthAnalyticsPoint"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "slope_per_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Theil-Sen slope per day. Null for insufficient_data, unclear and no_data.",
             "title": "Slope Per Day"
           },
           "unit": {
@@ -987,21 +1194,80 @@
           }
         },
         "required": [
-          "metric",
-          "label",
-          "unit",
           "points",
           "first_value",
           "last_value",
+          "median_value",
+          "min_value",
+          "max_value",
           "change_percent",
           "slope_per_day",
-          "direction"
+          "direction",
+          "series",
+          "metric",
+          "label",
+          "unit",
+          "chart"
         ],
         "title": "HealthAnalyticsMetricSummary",
         "type": "object"
       },
+      "HealthAnalyticsPoint": {
+        "properties": {
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "source_type": {
+            "enum": [
+              "manual",
+              "external_csv",
+              "report"
+            ],
+            "title": "Source Type",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "observed_at",
+          "value",
+          "source_type",
+          "source_id",
+          "source_name"
+        ],
+        "title": "HealthAnalyticsPoint",
+        "type": "object"
+      },
       "HealthAnalyticsSummary": {
         "properties": {
+          "lab_trends": {
+            "items": {
+              "$ref": "#/components/schemas/HealthAnalyticsLabTrend"
+            },
+            "title": "Lab Trends",
+            "type": "array"
+          },
           "period_days": {
             "title": "Period Days",
             "type": "integer"
@@ -1012,11 +1278,18 @@
             },
             "title": "Summaries",
             "type": "array"
+          },
+          "trend_method": {
+            "const": "theil_sen",
+            "title": "Trend Method",
+            "type": "string"
           }
         },
         "required": [
           "period_days",
-          "summaries"
+          "trend_method",
+          "summaries",
+          "lab_trends"
         ],
         "title": "HealthAnalyticsSummary",
         "type": "object"
@@ -4453,7 +4726,7 @@
             "required": false,
             "schema": {
               "default": 90,
-              "maximum": 365,
+              "maximum": 1826,
               "minimum": 7,
               "title": "Days",
               "type": "integer"

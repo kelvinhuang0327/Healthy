@@ -20,6 +20,7 @@ from fastapi import (
 from sqlalchemy.orm import Session
 
 from healthy.application import services, summary_exports
+from healthy.application.analytics import MAX_PERIOD_DAYS, TREND_METHOD, SeriesSummary
 from healthy.application.services import AuthenticatedSession
 from healthy.domain import report_intakes as report_intakes_domain
 from healthy.domain import reports as reports_domain
@@ -54,7 +55,9 @@ from healthy.presentation.schemas import (
     HealthActionReminderSummary,
     HealthActionReminderUpsert,
     HealthActionSummary,
+    HealthAnalyticsLabTrend,
     HealthAnalyticsMetricSummary,
+    HealthAnalyticsPoint,
     HealthAnalyticsSummary,
     HealthHistoryItemSummary,
     HealthMetricCreate,
@@ -1389,6 +1392,21 @@ def export_person_summary(
     )
 
 
+def _series_summary_fields(trend: SeriesSummary) -> dict[str, Any]:
+    return {
+        "points": trend.points,
+        "first_value": trend.first_value,
+        "last_value": trend.last_value,
+        "median_value": trend.median_value,
+        "min_value": trend.min_value,
+        "max_value": trend.max_value,
+        "change_percent": trend.change_percent,
+        "slope_per_day": trend.slope_per_day,
+        "direction": trend.direction,
+        "series": [HealthAnalyticsPoint.model_validate(point) for point in trend.series],
+    }
+
+
 @router.get(
     "/persons/{person_id}/analytics",
     response_model=HealthAnalyticsSummary,
@@ -1397,7 +1415,7 @@ def get_health_analytics(
     person_id: uuid.UUID,
     authenticated: Annotated[AuthenticatedSession, Depends(get_authenticated_session)],
     database_session: Annotated[Session, Depends(get_database_session)],
-    days: Annotated[int, Query(ge=7, le=365)] = 90,
+    days: Annotated[int, Query(ge=7, le=MAX_PERIOD_DAYS)] = 90,
 ) -> HealthAnalyticsSummary:
     result = services.get_health_analytics(
         database_session,
@@ -1413,19 +1431,26 @@ def get_health_analytics(
         )
     return HealthAnalyticsSummary(
         period_days=result.period_days,
+        trend_method=TREND_METHOD,
         summaries=[
             HealthAnalyticsMetricSummary(
                 metric=summary.metric,
                 label=summary.label,
                 unit=summary.unit,
-                points=summary.points,
-                first_value=summary.first_value,
-                last_value=summary.last_value,
-                change_percent=summary.change_percent,
-                slope_per_day=summary.slope_per_day,
-                direction=summary.direction,
+                chart=summary.chart,
+                **_series_summary_fields(summary.trend),
             )
             for summary in result.summaries
+        ],
+        lab_trends=[
+            HealthAnalyticsLabTrend(
+                code=lab.code,
+                label=lab.label,
+                unit=lab.unit,
+                other_units=list(lab.other_units),
+                **_series_summary_fields(lab.trend),
+            )
+            for lab in result.lab_trends
         ],
     )
 

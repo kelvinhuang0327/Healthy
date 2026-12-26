@@ -25,6 +25,8 @@ from healthy.domain import report_intakes as report_intakes_domain
 from healthy.domain import reports as reports_domain
 from healthy.domain.external_imports import ExternalMetricCsvImportSummary
 from healthy.domain.identity import AccountStatus, PersonRelationship, normalize_email
+from healthy.domain.records import RecordCollection
+from healthy.infrastructure.active_records import VoidableRecord
 from healthy.infrastructure.config import Settings
 from healthy.infrastructure.models import (
     Account,
@@ -46,6 +48,7 @@ from healthy.infrastructure.repositories import (
     HealthMetricRepository,
     HealthReportRepository,
     PersonRepository,
+    RecordVoidRepository,
     ReportIntakeRepository,
     SymptomLogRepository,
 )
@@ -387,6 +390,49 @@ def update_person_height(
         return None
     database_session.commit()
     return person
+
+
+def set_record_voided(
+    database_session: Session,
+    *,
+    owner_account_id: uuid.UUID,
+    person_id: uuid.UUID,
+    collection: RecordCollection,
+    record_id: uuid.UUID,
+    voided_at: datetime | None,
+) -> VoidableRecord | None:
+    """Void a record at ``voided_at``, or restore it when that is None."""
+    person = PersonRepository.get_for_owner(database_session, owner_account_id, person_id)
+    if person is None:
+        return None
+    record = RecordVoidRepository.set_voided_at(
+        database_session,
+        person.id,
+        collection,
+        record_id,
+        voided_at,
+    )
+    if record is None:
+        return None
+    database_session.commit()
+    return record
+
+
+def list_voided_records(
+    database_session: Session,
+    *,
+    owner_account_id: uuid.UUID,
+    person_id: uuid.UUID,
+) -> dict[RecordCollection, list[VoidableRecord]] | None:
+    person = PersonRepository.get_for_owner(database_session, owner_account_id, person_id)
+    if person is None:
+        return None
+    return {
+        collection: RecordVoidRepository.list_voided_for_person(
+            database_session, person.id, collection
+        )
+        for collection in RecordCollection
+    }
 
 
 def create_health_metric(
@@ -1855,16 +1901,10 @@ def confirm_report_intake(
         return None
 
     if intake.status == "confirmed":
-        if intake.report_id is None:
+        # The linked report may be voided. Confirming again reports that state as it is.
+        if intake.report is None:
             raise ReportIntakeIntegrityError("Confirmed intake is missing its report.")
-        report = HealthReportRepository.get_for_person(
-            database_session,
-            person.id,
-            intake.report_id,
-        )
-        if report is None:
-            raise ReportIntakeIntegrityError("Confirmed intake report could not be found.")
-        return intake, report
+        return intake, intake.report
     if intake.status != "pending_review":
         raise ReportIntakeInvalidStateError("Only pending report intakes can be confirmed.")
 
@@ -1884,7 +1924,7 @@ def confirm_report_intake(
         ReportIntakeRepository.mark_confirmed(
             database_session,
             intake,
-            report_id=report.id,
+            report=report,
             confirmed_at=confirmed_at,
         )
         database_session.commit()

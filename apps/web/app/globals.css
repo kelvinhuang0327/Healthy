@@ -458,6 +458,26 @@ textarea:focus-visible {
   flex: 1 1 140px;
 }
 
+.void-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 14px 0;
+  border-left: 4px solid #d7b96a;
+  border-radius: 4px;
+  background: #fff8df;
+  padding: 10px 14px;
+  color: #684d00;
+}
+
+.void-notice p {
+  flex: 1 1 200px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .source-badge {
   border-radius: 999px;
   padding: 3px 8px;
@@ -577,6 +597,11 @@ textarea:focus-visible {
 .report-intake-confirmed {
   border-color: #9cc9b8;
   background: #f7fcf9;
+}
+
+.report-intake-voided {
+  border-color: #c3cbc8;
+  background: #f4f6f5;
 }
 
 .report-intake-failed {

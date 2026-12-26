@@ -263,6 +263,7 @@ class HealthMetric(Base):
         server_default=text(f"'{external_imports_domain.SOURCE_TYPE_MANUAL}'"),
     )
     source_record_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    voided_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(),
         server_default=func.now(),
@@ -325,6 +326,7 @@ class SymptomLog(Base):
     estimated_start_date: Mapped[date | None] = mapped_column(Date)
     estimated_duration_days: Mapped[int | None] = mapped_column(Integer)
     note: Mapped[str | None] = mapped_column(String(symptoms_domain.NOTE_MAX_LENGTH))
+    voided_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(),
         default=lambda: datetime.now(UTC),
@@ -668,6 +670,7 @@ class HealthReportModel(Base):
     reported_at: Mapped[datetime] = mapped_column(UTCDateTime())
     canonical_sha256: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(32), default="pending")
+    voided_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(),
         server_default=func.now(),
@@ -805,6 +808,10 @@ class ReportIntakeModel(Base):
         passive_deletes=True,
         order_by="ReportIntakeObservationModel.ordinal",
     )
+
+    @property
+    def report_voided_at(self) -> datetime | None:
+        return None if self.report is None else self.report.voided_at
 
     @property
     def parser_metadata(self) -> dict[str, int | str | None]:

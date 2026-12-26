@@ -220,6 +220,139 @@
         "title": "ActionRecommendationsSummary",
         "type": "object"
       },
+      "AppleHealthImportSummary": {
+        "properties": {
+          "duplicate_count": {
+            "title": "Duplicate Count",
+            "type": "integer"
+          },
+          "ignored_record_count": {
+            "description": "Records of types Healthy does not keep.",
+            "title": "Ignored Record Count",
+            "type": "integer"
+          },
+          "imported": {
+            "description": "False for a preview, which writes nothing; new_count is then what would be.",
+            "title": "Imported",
+            "type": "boolean"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/AppleHealthKindSummary"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "new_count": {
+            "title": "New Count",
+            "type": "integer"
+          },
+          "skipped_count": {
+            "title": "Skipped Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "imported",
+          "new_count",
+          "duplicate_count",
+          "skipped_count",
+          "ignored_record_count",
+          "kinds"
+        ],
+        "title": "AppleHealthImportSummary",
+        "type": "object"
+      },
+      "AppleHealthKind": {
+        "enum": [
+          "weight",
+          "blood_pressure",
+          "heart_rate",
+          "steps",
+          "blood_glucose",
+          "sleep"
+        ],
+        "title": "AppleHealthKind",
+        "type": "string"
+      },
+      "AppleHealthKindSummary": {
+        "properties": {
+          "day_count": {
+            "title": "Day Count",
+            "type": "integer"
+          },
+          "duplicate_count": {
+            "title": "Duplicate Count",
+            "type": "integer"
+          },
+          "first_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Date"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AppleHealthKind"
+          },
+          "last_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Date"
+          },
+          "new_count": {
+            "title": "New Count",
+            "type": "integer"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/AppleHealthSkipSummary"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "day_count",
+          "first_date",
+          "last_date",
+          "new_count",
+          "duplicate_count",
+          "skipped"
+        ],
+        "title": "AppleHealthKindSummary",
+        "type": "object"
+      },
+      "AppleHealthSkipSummary": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/SkipReason"
+          }
+        },
+        "required": [
+          "reason",
+          "count"
+        ],
+        "title": "AppleHealthSkipSummary",
+        "type": "object"
+      },
       "AssistantTodaySummary": {
         "properties": {
           "daily_attention": {
@@ -3296,6 +3429,24 @@
         "title": "SessionSummary",
         "type": "object"
       },
+      "SkipReason": {
+        "enum": [
+          "voided",
+          "existing_record",
+          "repeated_in_file",
+          "incomplete_day",
+          "missing_unit",
+          "unknown_unit",
+          "invalid_value",
+          "out_of_range",
+          "invalid_date",
+          "future_date",
+          "unpaired_blood_pressure",
+          "not_asleep"
+        ],
+        "title": "SkipReason",
+        "type": "string"
+      },
       "SymptomLogCreate": {
         "properties": {
           "duration_minutes": {
@@ -5540,6 +5691,184 @@
           }
         ],
         "summary": "Post Health Metric"
+      }
+    },
+    "/v1/persons/{person_id}/metrics/imports/apple-health": {
+      "post": {
+        "operationId": "post_apple_health_import_v1_persons__person_id__metrics_imports_apple_health_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Person Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "healthy_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Healthy Csrf"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "The zip that the iPhone Health app exports, or the XML file inside it.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppleHealthImportSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "CookieSession": []
+          }
+        ],
+        "summary": "Post Apple Health Import"
+      }
+    },
+    "/v1/persons/{person_id}/metrics/imports/apple-health/preview": {
+      "post": {
+        "operationId": "post_apple_health_preview_v1_persons__person_id__metrics_imports_apple_health_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Person Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "healthy_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Healthy Csrf"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "The zip that the iPhone Health app exports, or the XML file inside it.",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppleHealthImportSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "CookieSession": []
+          }
+        ],
+        "summary": "Post Apple Health Preview"
       }
     },
     "/v1/persons/{person_id}/metrics/imports/csv": {

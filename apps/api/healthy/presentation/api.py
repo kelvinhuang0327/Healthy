@@ -3,6 +3,7 @@ from __future__ import annotations
 import mimetypes
 import uuid
 from datetime import UTC, datetime
+from tempfile import TemporaryFile
 from typing import Annotated, Any
 
 from fastapi import (
@@ -17,11 +18,13 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from healthy.application import services, summary_exports
 from healthy.application.analytics import MAX_PERIOD_DAYS, TREND_METHOD, SeriesSummary
 from healthy.application.services import AuthenticatedSession
+from healthy.domain import apple_health as apple_health_domain
 from healthy.domain import report_intakes as report_intakes_domain
 from healthy.domain import reports as reports_domain
 from healthy.domain.external_imports import HealthMetricCsvImportValidationError
@@ -44,6 +47,7 @@ from healthy.presentation.schemas import (
     ActionRecommendationAcceptanceSummary,
     ActionRecommendationsSummary,
     ActionRecommendationSummary,
+    AppleHealthImportSummary,
     AssistantTodaySummary,
     DailyAttentionItemSummary,
     DueHealthActionReminderSummary,
@@ -605,6 +609,92 @@ async def post_external_metric_csv_import(
             detail="Invalid request",
         ) from error
     return ExternalMetricCsvImportSummary.model_validate(summary)
+
+
+async def _import_apple_health(
+    person: Person,
+    request: Request,
+    database_session: Session,
+    *,
+    confirmed: bool,
+) -> AppleHealthImportSummary:
+    """Read the uploaded export from a temporary file that is gone when this returns."""
+    try:
+        with TemporaryFile() as upload:
+            size = 0
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > apple_health_domain.MAX_UPLOAD_BYTES:
+                    raise apple_health_domain.AppleHealthTooLargeError(
+                        "The Apple Health file is larger than the 500 MB limit."
+                    )
+                upload.write(chunk)
+            # A large export takes a while; other requests go on in the meantime.
+            summary = await run_in_threadpool(
+                services.import_apple_health,
+                database_session,
+                person_id=person.id,
+                file=upload,
+                now=datetime.now(UTC),
+                confirmed=confirmed,
+            )
+    except apple_health_domain.AppleHealthTooLargeError as error:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=str(error),
+        ) from error
+    except apple_health_domain.AppleHealthImportError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
+    except services.HealthMetricImportIntegrityError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid request",
+        ) from error
+    return AppleHealthImportSummary.model_validate(summary)
+
+
+APPLE_HEALTH_REQUEST: dict[str, Any] = {
+    "requestBody": {
+        "required": True,
+        "description": "The zip that the iPhone Health app exports, or the XML file inside it.",
+        "content": {
+            "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
+        },
+    },
+}
+
+
+@router.post(
+    "/persons/{person_id}/metrics/imports/apple-health/preview",
+    response_model=AppleHealthImportSummary,
+    openapi_extra=APPLE_HEALTH_REQUEST,
+)
+async def post_apple_health_preview(
+    person_id: uuid.UUID,
+    request: Request,
+    authenticated: Annotated[AuthenticatedSession, Depends(get_command_session)],
+    database_session: Annotated[Session, Depends(get_database_session)],
+) -> AppleHealthImportSummary:
+    person = _get_owned_person(person_id, authenticated, database_session)
+    return await _import_apple_health(person, request, database_session, confirmed=False)
+
+
+@router.post(
+    "/persons/{person_id}/metrics/imports/apple-health",
+    response_model=AppleHealthImportSummary,
+    openapi_extra=APPLE_HEALTH_REQUEST,
+)
+async def post_apple_health_import(
+    person_id: uuid.UUID,
+    request: Request,
+    authenticated: Annotated[AuthenticatedSession, Depends(get_command_session)],
+    database_session: Annotated[Session, Depends(get_database_session)],
+) -> AppleHealthImportSummary:
+    person = _get_owned_person(person_id, authenticated, database_session)
+    return await _import_apple_health(person, request, database_session, confirmed=True)
 
 
 @router.get(

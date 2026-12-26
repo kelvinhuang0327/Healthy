@@ -4,7 +4,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import IO, Any
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -532,6 +532,23 @@ def import_external_metrics_csv(
         database_session,
         person_id=person_id,
         csv_payload=csv_payload,
+    )
+
+
+def import_apple_health(
+    database_session: Session,
+    *,
+    person_id: uuid.UUID,
+    file: IO[bytes],
+    now: datetime,
+    confirmed: bool,
+) -> external_imports.AppleHealthImportSummary:
+    return external_imports.import_apple_health(
+        database_session,
+        person_id=person_id,
+        file=file,
+        now=now,
+        confirmed=confirmed,
     )
 
 

@@ -50,6 +50,20 @@ ERROR_CODES: dict[str, str] = {
     "The report intake could not be updated.": "intake_update_failed",
     "The report retry could not be stored.": "intake_retry_failed",
     "The reviewed observations failed report validation.": "intake_validation_failed",
+    "The Apple Health XML declares entities or outside files.": "apple_health_xml_unsafe",
+    "The Apple Health XML has an oversized element.": "apple_health_element_too_large",
+    "The Apple Health XML is damaged or incomplete.": "apple_health_xml_damaged",
+    "The Apple Health XML is nested too deeply.": "apple_health_xml_too_deep",
+    "The Apple Health data is larger than the 2 GB limit.": "apple_health_data_too_large",
+    "The Apple Health file holds more measurements than one import can add.": (
+        "apple_health_too_many_rows"
+    ),
+    "The Apple Health file is larger than the 500 MB limit.": "apple_health_file_too_large",
+    "The file does not contain an Apple Health export.": "apple_health_not_found",
+    "The zip file contains an unsafe file path.": "apple_health_zip_path",
+    "The zip file holds too many files.": "apple_health_zip_too_many_files",
+    "The zip file is damaged or encrypted.": "apple_health_zip_damaged",
+    "The zip file unpacks to far more data than an export does.": "apple_health_zip_bomb",
     "Unable to create account": "account_not_created",
 }
 

@@ -351,6 +351,31 @@
             "title": "Rationale",
             "type": "string"
           },
+          "rationale_code": {
+            "description": "Which rationale sentence this is.",
+            "title": "Rationale Code",
+            "type": "string"
+          },
+          "rationale_params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Rationale Params",
+            "type": "object"
+          },
           "rule_version": {
             "title": "Rule Version",
             "type": "string"
@@ -367,7 +392,9 @@
           "evidence_ids",
           "confidence",
           "limitations",
-          "rule_version"
+          "rule_version",
+          "rationale_code",
+          "rationale_params"
         ],
         "title": "DailyAttentionItemSummary",
         "type": "object"
@@ -463,12 +490,18 @@
           "total_rows": {
             "title": "Total Rows",
             "type": "integer"
+          },
+          "voided_skipped_count": {
+            "description": "Rows skipped because the matching record is voided. Not part of duplicate_count.",
+            "title": "Voided Skipped Count",
+            "type": "integer"
           }
         },
         "required": [
           "total_rows",
           "imported_count",
-          "duplicate_count"
+          "duplicate_count",
+          "voided_skipped_count"
         ],
         "title": "ExternalMetricCsvImportSummary",
         "type": "object"
@@ -1341,6 +1374,26 @@
           "source": {
             "$ref": "#/components/schemas/HistorySourceSummary"
           },
+          "text_params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Text Params",
+            "type": "object"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -1365,7 +1418,8 @@
           "primary_value",
           "unit",
           "detail",
-          "source"
+          "source",
+          "text_params"
         ],
         "title": "HealthHistoryItemSummary",
         "type": "object"
@@ -1670,6 +1724,18 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "voided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voided At"
           }
         },
         "required": [
@@ -1682,6 +1748,7 @@
           "status",
           "created_at",
           "confirmed_at",
+          "voided_at",
           "observations"
         ],
         "title": "HealthReportDetail",
@@ -1832,6 +1899,18 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "voided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voided At"
           }
         },
         "required": [
@@ -1843,7 +1922,8 @@
           "canonical_sha256",
           "status",
           "created_at",
-          "confirmed_at"
+          "confirmed_at",
+          "voided_at"
         ],
         "title": "HealthReportSummary",
         "type": "object"
@@ -1884,6 +1964,21 @@
           "rationale": {
             "title": "Rationale",
             "type": "string"
+          },
+          "rationale_params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "The values written into rationale, so a client can word it itself.",
+            "title": "Rationale Params",
+            "type": "object"
           }
         },
         "required": [
@@ -1892,7 +1987,8 @@
           "points",
           "penalty",
           "evidence_ids",
-          "rationale"
+          "rationale",
+          "rationale_params"
         ],
         "title": "HealthScoreComponentSummary",
         "type": "object"
@@ -2118,6 +2214,26 @@
             "title": "Headline",
             "type": "string"
           },
+          "headline_params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Headline Params",
+            "type": "object"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -2143,7 +2259,8 @@
           "insight_type",
           "headline",
           "observed_at",
-          "evidence"
+          "evidence",
+          "headline_params"
         ],
         "title": "InsightSummary",
         "type": "object"
@@ -2295,6 +2412,47 @@
         "title": "PersonSummary",
         "type": "object"
       },
+      "RecordCollection": {
+        "description": "Record types that can be voided, named like their API paths.",
+        "enum": [
+          "metrics",
+          "symptoms",
+          "reports"
+        ],
+        "title": "RecordCollection",
+        "type": "string"
+      },
+      "RecordVoidStateSummary": {
+        "properties": {
+          "collection": {
+            "$ref": "#/components/schemas/RecordCollection"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "voided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voided At"
+          }
+        },
+        "required": [
+          "collection",
+          "id",
+          "voided_at"
+        ],
+        "title": "RecordVoidStateSummary",
+        "type": "object"
+      },
       "RegistrationResponse": {
         "properties": {
           "account": {
@@ -2334,6 +2492,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stable code for error_message. Null when the message has no code.",
+            "title": "Error Code"
+          },
           "error_message": {
             "anyOf": [
               {
@@ -2344,6 +2514,18 @@
               }
             ],
             "title": "Error Message"
+          },
+          "error_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The PDF page error_message is about, if any.",
+            "title": "Error Page"
           },
           "extraction_method": {
             "enum": [
@@ -2413,6 +2595,19 @@
             ],
             "title": "Report Id"
           },
+          "report_voided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the confirmed report was voided. Null while it still counts.",
+            "title": "Report Voided At"
+          },
           "reported_at": {
             "anyOf": [
               {
@@ -2461,7 +2656,10 @@
           "pending_review",
           "reported_at",
           "error_message",
+          "error_code",
+          "error_page",
           "report_id",
+          "report_voided_at",
           "created_at",
           "updated_at",
           "confirmed_at",
@@ -2708,6 +2906,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stable code for error_message. Null when the message has no code.",
+            "title": "Error Code"
+          },
           "error_message": {
             "anyOf": [
               {
@@ -2718,6 +2928,18 @@
               }
             ],
             "title": "Error Message"
+          },
+          "error_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The PDF page error_message is about, if any.",
+            "title": "Error Page"
           },
           "extraction_method": {
             "enum": [
@@ -2780,6 +3002,19 @@
             ],
             "title": "Report Id"
           },
+          "report_voided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the confirmed report was voided. Null while it still counts.",
+            "title": "Report Voided At"
+          },
           "reported_at": {
             "anyOf": [
               {
@@ -2828,7 +3063,10 @@
           "pending_review",
           "reported_at",
           "error_message",
+          "error_code",
+          "error_page",
           "report_id",
+          "report_voided_at",
           "created_at",
           "updated_at",
           "confirmed_at"
@@ -3264,6 +3502,274 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VoidedHealthMetricSummary": {
+        "properties": {
+          "blood_glucose_mg_dl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blood Glucose Mg Dl"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "diastolic_bp_mm_hg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diastolic Bp Mm Hg"
+          },
+          "heart_rate_bpm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heart Rate Bpm"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "person_id": {
+            "format": "uuid",
+            "title": "Person Id",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "sleep_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sleep Hours"
+          },
+          "source_type": {
+            "default": "manual",
+            "title": "Source Type",
+            "type": "string"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "systolic_bp_mm_hg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Systolic Bp Mm Hg"
+          },
+          "voided_at": {
+            "format": "date-time",
+            "title": "Voided At",
+            "type": "string"
+          },
+          "weight_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Kg"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "recorded_at",
+          "systolic_bp_mm_hg",
+          "diastolic_bp_mm_hg",
+          "heart_rate_bpm",
+          "steps",
+          "weight_kg",
+          "blood_glucose_mg_dl",
+          "sleep_hours",
+          "note",
+          "created_at",
+          "voided_at"
+        ],
+        "title": "VoidedHealthMetricSummary",
+        "type": "object"
+      },
+      "VoidedRecordsSummary": {
+        "properties": {
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/VoidedHealthMetricSummary"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/HealthReportSummary"
+            },
+            "title": "Reports",
+            "type": "array"
+          },
+          "symptoms": {
+            "items": {
+              "$ref": "#/components/schemas/VoidedSymptomLogSummary"
+            },
+            "title": "Symptoms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "metrics",
+          "symptoms",
+          "reports"
+        ],
+        "title": "VoidedRecordsSummary",
+        "type": "object"
+      },
+      "VoidedSymptomLogSummary": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Minutes"
+          },
+          "estimated_duration_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Duration Days"
+          },
+          "estimated_start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Start Date"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "title": "Person Id",
+            "type": "string"
+          },
+          "severity": {
+            "title": "Severity",
+            "type": "integer"
+          },
+          "symptom": {
+            "title": "Symptom",
+            "type": "string"
+          },
+          "voided_at": {
+            "format": "date-time",
+            "title": "Voided At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "person_id",
+          "symptom",
+          "occurred_at",
+          "severity",
+          "duration_minutes",
+          "estimated_start_date",
+          "estimated_duration_days",
+          "note",
+          "created_at",
+          "voided_at"
+        ],
+        "title": "VoidedSymptomLogSummary",
         "type": "object"
       }
     },
@@ -6523,6 +7029,243 @@
           }
         ],
         "summary": "Put Symptom Log"
+      }
+    },
+    "/v1/persons/{person_id}/voided-records": {
+      "get": {
+        "operationId": "get_voided_records_v1_persons__person_id__voided_records_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Person Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoidedRecordsSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "CookieSession": []
+          }
+        ],
+        "summary": "Get Voided Records"
+      }
+    },
+    "/v1/persons/{person_id}/{collection}/{record_id}/restore": {
+      "post": {
+        "description": "Make a voided record count again with its original values. Safe to repeat.",
+        "operationId": "restore_record_v1_persons__person_id___collection___record_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Person Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "collection",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordCollection"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Record Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "healthy_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Healthy Csrf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordVoidStateSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "CookieSession": []
+          }
+        ],
+        "summary": "Restore Record"
+      }
+    },
+    "/v1/persons/{person_id}/{collection}/{record_id}/void": {
+      "post": {
+        "description": "Stop a record from counting anywhere without deleting it. Safe to repeat.",
+        "operationId": "void_record_v1_persons__person_id___collection___record_id__void_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Person Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "collection",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordCollection"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Record Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "healthy_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Healthy Csrf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordVoidStateSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "CookieSession": []
+          }
+        ],
+        "summary": "Void Record"
       }
     },
     "/v1/session": {

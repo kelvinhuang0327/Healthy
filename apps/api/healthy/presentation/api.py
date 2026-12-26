@@ -25,6 +25,7 @@ from healthy.application.services import AuthenticatedSession
 from healthy.domain import report_intakes as report_intakes_domain
 from healthy.domain import reports as reports_domain
 from healthy.domain.external_imports import HealthMetricCsvImportValidationError
+from healthy.domain.records import RecordCollection
 from healthy.infrastructure.config import Settings
 from healthy.infrastructure.models import Person
 from healthy.presentation.dependencies import (
@@ -75,6 +76,7 @@ from healthy.presentation.schemas import (
     PersonCreate,
     PersonHeightUpdate,
     PersonSummary,
+    RecordVoidStateSummary,
     RegistrationResponse,
     ReportIntakeDetail,
     ReportIntakeSummary,
@@ -86,6 +88,9 @@ from healthy.presentation.schemas import (
     SessionSummary,
     SymptomLogCreate,
     SymptomLogSummary,
+    VoidedHealthMetricSummary,
+    VoidedRecordsSummary,
+    VoidedSymptomLogSummary,
 )
 
 router = APIRouter(prefix="/v1")
@@ -352,6 +357,99 @@ def _get_owned_person(
     return person
 
 
+def _set_record_voided(
+    person_id: uuid.UUID,
+    collection: RecordCollection,
+    record_id: uuid.UUID,
+    voided_at: datetime | None,
+    authenticated: AuthenticatedSession,
+    database_session: Session,
+) -> RecordVoidStateSummary:
+    record = services.set_record_voided(
+        database_session,
+        owner_account_id=authenticated.account.id,
+        person_id=person_id,
+        collection=collection,
+        record_id=record_id,
+        voided_at=voided_at,
+    )
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Record not found",
+        )
+    return RecordVoidStateSummary(collection=collection, id=record.id, voided_at=record.voided_at)
+
+
+@router.post(
+    "/persons/{person_id}/{collection}/{record_id}/void",
+    response_model=RecordVoidStateSummary,
+)
+def void_record(
+    person_id: uuid.UUID,
+    collection: RecordCollection,
+    record_id: uuid.UUID,
+    authenticated: Annotated[AuthenticatedSession, Depends(get_command_session)],
+    database_session: Annotated[Session, Depends(get_database_session)],
+) -> RecordVoidStateSummary:
+    """Stop a record from counting anywhere without deleting it. Safe to repeat."""
+    return _set_record_voided(
+        person_id, collection, record_id, datetime.now(UTC), authenticated, database_session
+    )
+
+
+@router.post(
+    "/persons/{person_id}/{collection}/{record_id}/restore",
+    response_model=RecordVoidStateSummary,
+)
+def restore_record(
+    person_id: uuid.UUID,
+    collection: RecordCollection,
+    record_id: uuid.UUID,
+    authenticated: Annotated[AuthenticatedSession, Depends(get_command_session)],
+    database_session: Annotated[Session, Depends(get_database_session)],
+) -> RecordVoidStateSummary:
+    """Make a voided record count again with its original values. Safe to repeat."""
+    return _set_record_voided(
+        person_id, collection, record_id, None, authenticated, database_session
+    )
+
+
+@router.get(
+    "/persons/{person_id}/voided-records",
+    response_model=VoidedRecordsSummary,
+)
+def get_voided_records(
+    person_id: uuid.UUID,
+    authenticated: Annotated[AuthenticatedSession, Depends(get_authenticated_session)],
+    database_session: Annotated[Session, Depends(get_database_session)],
+) -> VoidedRecordsSummary:
+    records = services.list_voided_records(
+        database_session,
+        owner_account_id=authenticated.account.id,
+        person_id=person_id,
+    )
+    if records is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Person not found",
+        )
+    return VoidedRecordsSummary(
+        metrics=[
+            VoidedHealthMetricSummary.model_validate(record)
+            for record in records[RecordCollection.METRICS]
+        ],
+        symptoms=[
+            VoidedSymptomLogSummary.model_validate(record)
+            for record in records[RecordCollection.SYMPTOMS]
+        ],
+        reports=[
+            HealthReportSummary.model_validate(record)
+            for record in records[RecordCollection.REPORTS]
+        ],
+    )
+
+
 @router.post(
     "/persons/{person_id}/metrics",
     response_model=HealthMetricSummary,
@@ -542,6 +640,7 @@ def get_health_score(
                 penalty=component.penalty,
                 evidence_ids=list(component.evidence_ids),
                 rationale=component.rationale,
+                rationale_params=dict(component.rationale_params),
             )
             for component in result.components
         ],
@@ -1293,6 +1392,8 @@ def get_assistant_today(
                 confidence=item.confidence,
                 limitations=item.limitations,
                 rule_version=item.rule_version,
+                rationale_code=item.rationale_code,
+                rationale_params=dict(item.rationale_params),
             )
             for item in result.daily_attention
         ],
@@ -1313,6 +1414,7 @@ def get_assistant_today(
                     )
                     for evidence in insight.evidence
                 ],
+                headline_params=dict(insight.headline_params),
             )
             for insight in result.insights
         ],
@@ -1353,6 +1455,7 @@ def get_health_history(
                 report_id=item.source.report_id,
                 report_source_name=item.source.report_source_name,
             ),
+            text_params=dict(item.text_params),
         )
         for item in history
     ]

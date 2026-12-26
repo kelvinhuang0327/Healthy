@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openTab } from "./home";
 
 const password = "Synthetic-Only-Password-42";
 
@@ -8,14 +9,14 @@ async function register(
   displayName: string,
 ): Promise<string> {
   await page.goto("/");
-  await page.getByTestId("register-form").getByLabel("Email").fill(email);
-  await page.getByTestId("register-form").getByLabel("Password").fill(password);
+  await page.getByTestId("register-form").getByLabel("電子郵件").fill(email);
+  await page.getByTestId("register-form").getByLabel("密碼").fill(password);
   await page
     .getByTestId("register-form")
-    .getByLabel("Your display name")
+    .getByLabel("你的名稱")
     .fill(displayName);
-  await page.getByRole("button", { name: "Register securely" }).click();
-  await expect(page.getByText("Session active")).toBeVisible();
+  await page.getByRole("button", { name: "註冊" }).click();
+  await expect(page.getByText("已登入")).toBeVisible();
   const defaultPerson = page.getByTestId("person-card").first();
   await expect(defaultPerson).toContainText(displayName);
   return (await defaultPerson.getAttribute("data-person-id")) ?? "";
@@ -36,11 +37,12 @@ test("selected Person can log a health metric and see it in newest-first history
   const personId = await register(page, email, "Metrics Owner");
   await page.getByTestId("person-card").first().click();
   await expect(page.getByTestId("selected-person-pill")).toBeVisible();
-  await expect(page.getByTestId("health-score-status")).toHaveText("stable");
+  await expect(page.getByTestId("health-score-status")).toHaveText("穩定");
 
+  await openTab(page, "紀錄");
   const metricList = page.getByTestId("metric-list");
   await expect(metricList.getByTestId("metric-empty-state")).toHaveText(
-    "No health metrics recorded yet.",
+    "還沒有量測紀錄。",
   );
 
   const form = page.getByTestId("metric-form");
@@ -53,40 +55,40 @@ test("selected Person can log a health metric and see it in newest-first history
   await form.locator('input[name="blood_glucose_mg_dl"]').fill("95.5");
   await form.locator('input[name="sleep_hours"]').fill("7.25");
   await form.locator('input[name="note"]').fill("After breakfast");
-  await form.getByRole("button", { name: "Save metric" }).click();
+  await form.getByRole("button", { name: "儲存量測" }).click();
 
   await expect(metricList.getByTestId("metric-card")).toHaveCount(1);
   await expect(metricList.getByTestId("metric-empty-state")).toHaveCount(0);
   const firstCard = metricList.getByTestId("metric-card").first();
   await expect(firstCard).toContainText("120/80 mmHg");
-  await expect(firstCard).toContainText("72 bpm");
-  await expect(firstCard).toContainText("6000 steps");
-  await expect(firstCard).toContainText("70.25 kg");
+  await expect(firstCard).toContainText("72 次/分");
+  await expect(firstCard).toContainText("6,000 步");
+  await expect(firstCard).toContainText("70.25 公斤");
   await expect(firstCard).toContainText("95.5 mg/dL");
-  await expect(firstCard).toContainText("7.25 hours");
+  await expect(firstCard).toContainText("7.25 小時");
   await expect(firstCard).toContainText("2026");
   await expect(firstCard).toContainText("After breakfast");
   await expect(page.getByTestId("health-score-value")).toHaveText("97");
-  await expect(page.getByTestId("health-score-status")).toHaveText("stable");
-  await expect(page.getByTestId("health-score-coverage")).toContainText("Evaluated:");
+  await expect(page.getByTestId("health-score-status")).toHaveText("穩定");
+  await expect(page.getByTestId("health-score-coverage")).toContainText("已計入：");
   await expect(page.getByTestId("health-score-coverage")).toContainText(
-    "Unavailable / not evaluated",
+    "無法取得、沒有計入",
   );
 
   await form.locator('input[name="heart_rate_bpm"]').fill("65");
-  await form.getByRole("button", { name: "Save metric" }).click();
+  await form.getByRole("button", { name: "儲存量測" }).click();
   await expect(metricList.getByTestId("metric-card")).toHaveCount(2);
   const cards = metricList.getByTestId("metric-card");
-  await expect(cards.nth(0)).toContainText("65 bpm");
-  await expect(cards.nth(1)).toContainText("72 bpm");
+  await expect(cards.nth(0)).toContainText("65 次/分");
+  await expect(cards.nth(1)).toContainText("72 次/分");
 
   await page.reload();
   const reloadedMetricList = page.getByTestId("metric-list");
   await expect(reloadedMetricList.getByTestId("metric-card")).toHaveCount(2);
   await expect(
-    reloadedMetricList.getByTestId("metric-card").filter({ hasText: "7.25 hours" }),
+    reloadedMetricList.getByTestId("metric-card").filter({ hasText: "7.25 小時" }),
   ).toHaveCount(1);
-  await expect(reloadedMetricList).not.toContainText(/recommend|quality|target|good|poor/i);
+  await expect(reloadedMetricList).not.toContainText(/建議|品質|目標|良好|不佳|recommend|quality|target|good|poor/i);
 
   const foreignPersonStatus = await page.evaluate(async (id) => {
     const response = await fetch(`/api/v1/persons/${id}/metrics`, {
@@ -116,6 +118,7 @@ test("selected Person can import health metrics from CSV, see provenance badges 
   await expect(page.getByTestId("selected-person-pill")).toBeVisible();
 
   // 1. First import via CSV text area
+  await openTab(page, "資料");
   const csvImportCard = page.getByTestId("metric-csv-import-card");
   await expect(csvImportCard).toBeVisible();
   const csvData = [
@@ -130,43 +133,45 @@ test("selected Person can import health metrics from CSV, see provenance badges 
   // 2. Summary visible
   const summary = page.getByTestId("metric-csv-summary");
   await expect(summary).toBeVisible();
-  await expect(summary).toContainText("2 imported");
-  await expect(summary).toContainText("0 duplicate/existing");
+  await expect(summary).toContainText("新增 2 筆");
+  await expect(summary).toContainText("重複或已存在 0 筆");
   await expect(page.getByTestId("today-latest-metric-source")).toHaveText(
-    "Source: Imported CSV",
+    "來源：CSV 匯入",
   );
 
   // 3. Metric cards display provenance
+  await openTab(page, "紀錄");
   const metricList = page.getByTestId("metric-list");
   await expect(metricList.getByTestId("metric-card")).toHaveCount(2);
   const badges = metricList.getByTestId("metric-source-badge");
-  await expect(badges.first()).toHaveText("Imported CSV");
+  await expect(badges.first()).toHaveText("CSV 匯入");
 
   // Editing an imported row keeps its provenance and original import fingerprint.
   const importedCard = metricList.getByTestId("metric-card").first();
   await importedCard.getByTestId("edit-metric-button").click();
   const importedEditForm = importedCard.getByTestId("metric-edit-form");
   await importedEditForm.locator('input[name="note"]').fill("Corrected imported note");
-  await importedEditForm.getByRole("button", { name: "Save changes" }).click();
-  await expect(importedCard.getByTestId("metric-source-badge")).toHaveText("Imported CSV");
+  await importedEditForm.getByRole("button", { name: "儲存修改" }).click();
+  await expect(importedCard.getByTestId("metric-source-badge")).toHaveText("CSV 匯入");
   await expect(importedCard).toContainText("Corrected imported note");
   await expect(metricList.getByTestId("metric-card")).toHaveCount(2);
 
   // 4. Log manual metric
   const manualForm = page.getByTestId("metric-form");
   await manualForm.locator('input[name="heart_rate_bpm"]').fill("68");
-  await manualForm.getByRole("button", { name: "Save metric" }).click();
+  await manualForm.getByRole("button", { name: "儲存量測" }).click();
   await expect(metricList.getByTestId("metric-card")).toHaveCount(3);
-  await expect(metricList.getByTestId("metric-source-badge").first()).toHaveText("Manual");
+  await expect(metricList.getByTestId("metric-source-badge").first()).toHaveText("手動輸入");
   await expect(page.getByTestId("today-latest-metric-source")).toHaveText(
-    "Source: Manual",
+    "來源：手動輸入",
   );
 
   // 5. Re-import same CSV -> 0 imported, 2 duplicate, despite the edited display fields.
+  await openTab(page, "資料");
   await page.getByTestId("metric-csv-text-input").fill(csvData);
   await page.getByTestId("metric-csv-submit-button").click();
-  await expect(summary).toContainText("0 imported");
-  await expect(summary).toContainText("2 duplicate/existing");
+  await expect(summary).toContainText("新增 0 筆");
+  await expect(summary).toContainText("重複或已存在 2 筆");
   await expect(metricList.getByTestId("metric-card")).toHaveCount(3);
 
   // 6. Reload and check localStorage does not contain raw CSV

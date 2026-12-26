@@ -1,3 +1,8 @@
+import { requestErrorText, type ErrorDetail } from "./api-text.ts";
+
+// The values the API wrote into one of its English sentences. See api-text.ts.
+export type TextParams = Record<string, string | number | null>;
+
 export type Account = {
   id: string;
   normalized_email: string;
@@ -62,6 +67,7 @@ export type ExternalMetricCsvImportSummary = {
   total_rows: number;
   imported_count: number;
   duplicate_count: number;
+  voided_skipped_count: number;
 };
 
 export type HealthAnalyticsPoint = {
@@ -113,6 +119,7 @@ export type HealthScoreComponent = {
   penalty: number;
   evidence_ids: string[];
   rationale: string;
+  rationale_params: Record<string, number | null>;
 };
 
 export type HealthScoreCoverage = {
@@ -265,6 +272,8 @@ export type DailyAttentionItem = {
   confidence: "low" | "medium" | "high";
   limitations: string;
   rule_version: string;
+  rationale_code: string;
+  rationale_params: TextParams;
 };
 
 export type InsightEvidence = {
@@ -282,6 +291,7 @@ export type Insight = {
   headline: string;
   observed_at: string;
   evidence: InsightEvidence[];
+  headline_params: TextParams;
 };
 
 export type AssistantToday = {
@@ -315,6 +325,7 @@ export type HealthHistoryItem = {
     report_id: string | null;
     report_source_name: string | null;
   };
+  text_params: TextParams;
 };
 
 function csrfToken(): string {
@@ -332,6 +343,15 @@ export class ApiError extends Error {
     super(message);
     this.name = "ApiError";
   }
+}
+
+// A message for the person, such as one about a field they filled in.
+export class InputError extends Error {}
+
+// What to show when something failed. Browser errors such as a lost connection are in
+// English, so they are replaced by the caller's own sentence.
+export function errorText(reason: unknown, fallback: string): string {
+  return reason instanceof ApiError || reason instanceof InputError ? reason.message : fallback;
 }
 
 async function request<T>(
@@ -360,18 +380,12 @@ async function request<T>(
     credentials: "same-origin",
   });
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as {
-    detail?: string | { message?: string; code?: string; row?: number; field?: string };
-    } | null;
-    let message = `Request failed (${response.status})`;
-    if (body?.detail) {
-      if (typeof body.detail === "string") {
-        message = body.detail;
-      } else if (typeof body.detail === "object") {
-        const d = body.detail;
-        message = d.message || d.code ? `${d.message || "Error"}${d.code ? ` (${d.code})` : ""}${d.row ? ` at row ${d.row}` : ""}${d.field ? `, field ${d.field}` : ""}` : message;
-      }
-    }
+    const body = (await response.json().catch(() => null)) as { detail?: ErrorDetail } | null;
+    const message = requestErrorText(
+      response.status,
+      response.headers.get("X-Healthy-Error-Code"),
+      body?.detail,
+    );
     throw new ApiError(message, response.status);
   }
   if (response.status === 204) {
@@ -404,6 +418,7 @@ export type HealthReportSummary = {
   status: "pending" | "confirmed";
   created_at: string;
   confirmed_at: string | null;
+  voided_at: string | null;
 };
 
 export type HealthReportDetail = {
@@ -416,7 +431,22 @@ export type HealthReportDetail = {
   status: "pending" | "confirmed";
   created_at: string;
   confirmed_at: string | null;
+  voided_at: string | null;
   observations: HealthReportObservation[];
+};
+
+export type RecordCollection = "metrics" | "symptoms" | "reports";
+
+export type RecordVoidState = {
+  collection: RecordCollection;
+  id: string;
+  voided_at: string | null;
+};
+
+export type VoidedRecords = {
+  metrics: (HealthMetric & { voided_at: string })[];
+  symptoms: (SymptomLog & { voided_at: string })[];
+  reports: HealthReportSummary[];
 };
 
 export type ReportIntakeObservation = {
@@ -449,7 +479,10 @@ export type ReportIntake = {
   pending_review: boolean;
   reported_at: string | null;
   error_message: string | null;
+  error_code: string | null;
+  error_page: number | null;
   report_id: string | null;
+  report_voided_at: string | null;
   created_at: string;
   updated_at: string;
   confirmed_at: string | null;
@@ -510,6 +543,18 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  voidedRecords: (personId: string) =>
+    request<VoidedRecords>(`/persons/${personId}/voided-records`),
+  voidRecord: (personId: string, collection: RecordCollection, recordId: string) =>
+    request<RecordVoidState>(
+      `/persons/${personId}/${collection}/${recordId}/void`,
+      { method: "POST" },
+    ),
+  restoreRecord: (personId: string, collection: RecordCollection, recordId: string) =>
+    request<RecordVoidState>(
+      `/persons/${personId}/${collection}/${recordId}/restore`,
+      { method: "POST" },
+    ),
   healthMetrics: (personId: string) =>
     request<HealthMetric[]>(`/persons/${personId}/metrics`),
   updateHealthMetric: (

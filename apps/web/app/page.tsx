@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef } from "react";
 import { strings } from "../lib/strings.ts";
 import { ActionListCard, CreateActionCard, OutcomeCard } from "./home/action-cards";
+import { AppleHealthCard } from "./home/apple-health-card";
 import { AuthForms } from "./home/auth-forms";
 import { CsvImportCard } from "./home/csv-import-card";
 import { HealthScoreCard } from "./home/health-score-card";
@@ -105,6 +106,7 @@ function HomeContent() {
               </TabPanel>
               <TabPanel name="data" tab={tab}>
                 <ReportLinksCard person={person} />
+                <AppleHealthCard key={person.id} person={person} home={home} />
                 <CsvImportCard person={person} home={home} records={records} />
                 <VoidedRecordsCard
                   personName={person.display_name}

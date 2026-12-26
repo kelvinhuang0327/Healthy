@@ -13,6 +13,7 @@ export const strings = {
   },
 
   common: {
+    showMore: (shown: string, total: string) => `顯示更多（目前 ${shown} 筆，共 ${total} 筆）`,
     none: "無",
     note: "備註",
     refresh: "重新整理",
@@ -147,6 +148,7 @@ export const strings = {
     updateFailed: "無法修改這筆量測。已儲存的數值沒有改變。",
     manual: "手動輸入",
     importedCsv: "CSV 匯入",
+    importedFile: "檔案匯入",
     names: {
       systolic_bp_mm_hg: "收縮壓",
       diastolic_bp_mm_hg: "舒張壓",
@@ -264,6 +266,74 @@ export const strings = {
     refreshFailed:
       "CSV 已匯入，但清單無法更新。請重新載入紀錄；再匯入同一個檔案也不會重複。",
     failed: "無法匯入 CSV，請再試一次。",
+  },
+
+  appleHealth: {
+    source: "Apple 健康",
+    title: (name: string) => `為${name}匯入 iPhone 健康資料`,
+    intro: "把 iPhone「健康」App 匯出的檔案直接放進來，不用先轉檔。匯入前會先讓你看結果。",
+    exportTitle: "怎麼從 iPhone 匯出",
+    exportSteps: [
+      "打開 iPhone 的「健康」App，點右上角的大頭照。",
+      "滑到最下面，點「輸出所有健康資料」（有些版本寫「匯出所有健康資料」）。",
+      "等它做好 zip 檔。資料多時要幾分鐘。",
+      "把 zip 檔存到「檔案」App，或傳到你現在用的這台電腦。",
+      "回到這裡選擇那個 zip 檔。不用解壓縮。",
+    ],
+    methodTitle: "每種資料怎麼計算",
+    methods: [
+      "體重、血壓、血糖：每次量測各一筆。單位會換算成公斤、mmHg 和 mg/dL。",
+      "步數：每天一筆。iPhone 和 Apple Watch 會重複計算同一段路，所以每個小時只採用步數最多的那個來源，再加總。",
+      "心率：每天一筆「當日心率中位數」。先算每小時的中位數，再取這些數字的中位數，運動時量得比較密也不會拉高。",
+      "睡眠：每晚一筆，從前一天下午 6 點算到當天下午 6 點。只算睡著的時間；在床上但沒睡著的不算，重疊的時間只算一次。",
+      "同一天已經有你自己輸入的步數、心率或睡眠，就以你輸入的為準；體重、血壓、血糖則是看同一分鐘。",
+    ],
+    privacy: "檔案只用來計算，不會保存。",
+    file: "匯出的 zip 檔或 export.xml",
+    preview: "預覽",
+    reading: "正在讀取檔案。檔案很大時可能要一兩分鐘，請不要關閉這一頁。",
+    importing: "正在匯入。檔案很大時可能要一兩分鐘，請不要關閉這一頁。",
+    fileRequired: "請先選擇從 iPhone 匯出的檔案。",
+    fileTooLarge: "檔案超過 500 MB 的上限。如果選的是 export.xml，請改選原本的 zip 檔。",
+    previewTitle: "預覽：還沒有匯入",
+    doneTitle: "匯入完成",
+    total: (added: string, duplicate: string, skipped: string) =>
+      `會新增 ${added} 筆，已匯入過 ${duplicate} 筆，略過 ${skipped} 筆。`,
+    done: (added: string, duplicate: string, skipped: string) =>
+      `新增 ${added} 筆，已匯入過 ${duplicate} 筆，略過 ${skipped} 筆。`,
+    ignored: (count: string) => `另外有 ${count} 筆是 Healthy 沒有在記錄的類型，不會匯入。`,
+    nothingNew: "沒有新的資料可以匯入。",
+    confirm: (count: string) => `確認匯入 ${count} 筆`,
+    days: (count: string, first: string, last: string) => `${count} 天，${first} 到 ${last}`,
+    oneDay: (day: string) => `1 天，${day}`,
+    noDays: "檔案裡沒有可以用的資料",
+    counts: (added: string, duplicate: string) => `新增 ${added} 筆 · 已匯入過 ${duplicate} 筆`,
+    skipped: (count: string, reason: string) => `略過 ${count} 筆：${reason}`,
+    kinds: {
+      weight: "體重",
+      blood_pressure: "血壓",
+      heart_rate: "心率（當日中位數）",
+      steps: "步數（當日合計）",
+      blood_glucose: "血糖",
+      sleep: "睡眠（每晚合計）",
+    },
+    reasons: {
+      voided: "你已經作廢它們。要再使用，請到「已作廢的紀錄」復原。",
+      existing_record: "同一時間已經有你輸入或用別的方式匯入的紀錄。",
+      repeated_in_file: "檔案裡重複出現。",
+      incomplete_day: "匯出時那一天還沒結束。下次匯出再匯入就會補上。",
+      missing_unit: "沒有單位。",
+      unknown_unit: "不認得的單位。",
+      invalid_value: "數值無法讀取。",
+      out_of_range: "數值超出合理範圍。",
+      invalid_date: "時間缺少或不正確。",
+      future_date: "時間在未來。",
+      unpaired_blood_pressure: "只有收縮壓或只有舒張壓。",
+      not_asleep: "在床上但沒有睡著，或醒著。",
+    },
+    refreshFailed:
+      "資料已匯入，但清單無法更新。請重新載入紀錄；再匯入同一個檔案也不會重複。",
+    failed: "無法讀取這個檔案，請再試一次。",
   },
 
   dataTab: {
@@ -685,6 +755,20 @@ export const strings = {
     errors: {
       account_not_created: "無法建立帳號。",
       action_not_found: "找不到這個行動。",
+      apple_health_data_too_large: "解壓縮後的健康資料超過 2 GB 的上限，沒有匯入。",
+      apple_health_element_too_large: "檔案裡有一筆資料大得不合理，為了安全沒有匯入。",
+      apple_health_file_too_large:
+        "檔案超過 500 MB 的上限。如果選的是 export.xml，請改選原本的 zip 檔。",
+      apple_health_not_found:
+        "這不是 iPhone「健康」App 匯出的檔案。請選擇匯出的 zip 檔，或裡面的 export.xml。",
+      apple_health_too_many_rows: "檔案裡的量測超過一次可以匯入的 30,000 筆，沒有匯入。",
+      apple_health_xml_damaged: "檔案不完整或已經損壞。請從 iPhone 重新匯出一次。",
+      apple_health_xml_too_deep: "檔案的結構不合理，為了安全沒有匯入。",
+      apple_health_xml_unsafe: "檔案裡有正常匯出檔不會有的宣告，為了安全沒有匯入。",
+      apple_health_zip_bomb: "zip 檔解壓縮後大得不合理，為了安全沒有匯入。",
+      apple_health_zip_damaged: "zip 檔已經損壞或有加密。請從 iPhone 重新匯出一次。",
+      apple_health_zip_path: "zip 檔裡有不安全的檔案路徑，為了安全沒有匯入。",
+      apple_health_zip_too_many_files: "zip 檔裡的檔案太多，沒有匯入。",
       authentication_required: "請先登入。",
       cross_site_rejected: "這個要求來自其他網站，已經拒絕。",
       csrf_failed: "安全驗證沒有通過。請重新整理頁面再試一次。",

@@ -70,6 +70,23 @@ export type ExternalMetricCsvImportSummary = {
   voided_skipped_count: number;
 };
 
+export type AppleHealthImportSummary = {
+  imported: boolean;
+  new_count: number;
+  duplicate_count: number;
+  skipped_count: number;
+  ignored_record_count: number;
+  kinds: {
+    kind: string;
+    day_count: number;
+    first_date: string | null;
+    last_date: string | null;
+    new_count: number;
+    duplicate_count: number;
+    skipped: { reason: string; count: number }[];
+  }[];
+};
+
 export type HealthAnalyticsPoint = {
   observed_at: string;
   value: number;
@@ -608,6 +625,16 @@ export const api = {
           "Content-Type": "text/csv",
         },
         body: csvPayload,
+      },
+    ),
+  // The preview writes nothing. The same file is then sent again to import it.
+  importAppleHealth: (personId: string, file: File, confirmed: boolean) =>
+    request<AppleHealthImportSummary>(
+      `/persons/${personId}/metrics/imports/apple-health${confirmed ? "" : "/preview"}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: file,
       },
     ),
   symptomLogs: (personId: string) =>

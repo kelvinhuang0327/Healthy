@@ -42,8 +42,9 @@ function sourceLabel(point: HealthAnalyticsPoint): string {
   if (point.source_type === "report") {
     return t.report(point.source_name ?? t.unknownSource);
   }
+  // A point does not say which file it came from, a CSV or an iPhone export.
   return point.source_type === "external_csv"
-    ? strings.metrics.importedCsv
+    ? strings.metrics.importedFile
     : strings.metrics.manual;
 }
 

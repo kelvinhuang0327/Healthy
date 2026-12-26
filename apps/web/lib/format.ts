@@ -87,6 +87,16 @@ export function metricReadings(
   ];
 }
 
+// Rows from the iPhone share the source type of a CSV; their note says where they are from.
+export function metricSource(metric: { source_type: string; note: string | null }): string {
+  if (metric.source_type !== "external_csv") {
+    return strings.metrics.manual;
+  }
+  return metric.note?.startsWith(`${strings.appleHealth.source}：`)
+    ? strings.appleHealth.source
+    : strings.metrics.importedCsv;
+}
+
 export function localDateTimeInputValue(value: string): string {
   const time = new Date(value);
   if (Number.isNaN(time.getTime())) {

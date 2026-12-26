@@ -644,8 +644,26 @@ textarea:focus-visible {
   font-size: 0.95rem;
 }
 
-.import-summary p {
+.import-summary p,
+.import-summary h3 {
   margin: 0;
+}
+
+.help {
+  margin-bottom: 12px;
+  line-height: 1.6;
+}
+
+.help summary {
+  color: #176b50;
+  cursor: pointer;
+  font-weight: 750;
+}
+
+.help ol,
+.help ul {
+  margin: 8px 0 0;
+  padding-left: 22px;
 }
 
 .reports-page {

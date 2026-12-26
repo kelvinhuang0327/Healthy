@@ -1346,7 +1346,15 @@ def get_health_analytics(
         for metric in HealthMetricRepository.list_for_person(database_session, person.id)
         if metric.recorded_at >= since
     ]
-    return build_health_analytics(metrics, period_days=period_days)
+    observations = [
+        observation
+        for observation in HealthReportRepository.list_confirmed_observations_for_person(
+            database_session,
+            person.id,
+        )
+        if observation.observed_at >= since
+    ]
+    return build_health_analytics(metrics, observations, period_days=period_days)
 
 
 def get_health_score_inputs(

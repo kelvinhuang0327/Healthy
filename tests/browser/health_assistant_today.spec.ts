@@ -251,13 +251,14 @@ test("unified Today view aggregates records and shows evidence-linked guidance",
     .getByTestId("today-action-card")
     .filter({ hasText: "Track blood pressure" });
   await expect(dueTodayAction).toContainText(`期限 ${expectedDueAt}`);
-  await expect(dueTodayAction).not.toContainText(" 完成");
+  // A plain " 完成" is trimmed and would match 待完成, so look for a completion time.
+  await expect(dueTodayAction).not.toContainText(/\d\s完成/);
   const unscheduledTodayAction = todaySection
     .getByTestId("today-action-card")
     .filter({ hasText: "Unscheduled action" });
   await expect(unscheduledTodayAction).toContainText("Unscheduled action · 待完成");
   await expect(unscheduledTodayAction).not.toContainText("期限");
-  await expect(unscheduledTodayAction).not.toContainText(" 完成");
+  await expect(unscheduledTodayAction).not.toContainText(/\d\s完成/);
   const todayActionText = await todaySection.getByTestId("today-action-list").innerText();
   expect(todayActionText).toContain("已完成");
   expect(todayActionText).toContain("待完成");

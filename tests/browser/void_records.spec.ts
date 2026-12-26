@@ -146,10 +146,20 @@ test("voided symptoms and imported rows stay voided after another import", async
   await expect(metricCards).toHaveCount(1);
   await expect(voided).toHaveCount(2);
 
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
+  const layout = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    return {
+      overflow: document.documentElement.scrollWidth - width,
+      // Named in the failure message, so the cause is visible without a trace.
+      tooWide: [...document.querySelectorAll("body *")]
+        .filter((element) => element.getBoundingClientRect().right > width)
+        .map(
+          (element) =>
+            `${element.tagName} ${element.getAttribute("data-testid") ?? element.getAttribute("name") ?? element.className}`,
+        ),
+    };
+  });
+  expect(layout).toEqual({ overflow: 0, tooWide: [] });
 
   await page
     .locator('[data-testid="voided-record"][data-record-collection="symptoms"]')

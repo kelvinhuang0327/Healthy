@@ -64,21 +64,46 @@ export type ExternalMetricCsvImportSummary = {
   duplicate_count: number;
 };
 
-export type HealthAnalyticsMetric = {
-  metric: string;
-  label: string;
-  unit: string;
+export type HealthAnalyticsPoint = {
+  observed_at: string;
+  value: number;
+  source_type: "manual" | "external_csv" | "report";
+  source_id: string;
+  source_name: string | null;
+};
+
+export type HealthAnalyticsSeries = {
   points: number;
   first_value: number | null;
   last_value: number | null;
+  median_value: number | null;
+  min_value: number | null;
+  max_value: number | null;
   change_percent: number | null;
   slope_per_day: number | null;
-  direction: "up" | "down" | "stable" | "no_data";
+  direction: "up" | "down" | "stable" | "unclear" | "insufficient_data" | "no_data";
+  series: HealthAnalyticsPoint[];
+};
+
+export type HealthAnalyticsMetric = HealthAnalyticsSeries & {
+  metric: string;
+  label: string;
+  unit: string;
+  chart: string;
+};
+
+export type HealthAnalyticsLabTrend = HealthAnalyticsSeries & {
+  code: string;
+  label: string;
+  unit: string | null;
+  other_units: (string | null)[];
 };
 
 export type HealthAnalytics = {
   period_days: number;
+  trend_method: "theil_sen";
   summaries: HealthAnalyticsMetric[];
+  lab_trends: HealthAnalyticsLabTrend[];
 };
 
 export type HealthScoreComponent = {

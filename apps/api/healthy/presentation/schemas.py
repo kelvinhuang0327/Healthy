@@ -220,21 +220,59 @@ class ExternalMetricCsvImportSummary(BaseModel):
     duplicate_count: int
 
 
-class HealthAnalyticsMetricSummary(BaseModel):
-    metric: str
-    label: str
-    unit: str
+class HealthAnalyticsPoint(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    observed_at: datetime
+    value: float
+    source_type: Literal["manual", "external_csv", "report"]
+    source_id: uuid.UUID
+    source_name: str | None
+
+
+class HealthAnalyticsSeriesSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     points: int
     first_value: float | None
     last_value: float | None
-    change_percent: float | None
-    slope_per_day: float | None
-    direction: Literal["up", "down", "stable", "no_data"]
+    median_value: float | None
+    min_value: float | None
+    max_value: float | None
+    change_percent: float | None = Field(
+        description=(
+            "Theil-Sen change over the observed span as a percentage of the median value. "
+            "Null without a usable trend or when the median is zero."
+        )
+    )
+    slope_per_day: float | None = Field(
+        description="Theil-Sen slope per day. Null for insufficient_data, unclear and no_data."
+    )
+    direction: Literal["up", "down", "stable", "unclear", "insufficient_data", "no_data"]
+    series: list[HealthAnalyticsPoint]
+
+
+class HealthAnalyticsMetricSummary(HealthAnalyticsSeriesSummary):
+    metric: str
+    label: str
+    unit: str
+    chart: str = Field(description="Metrics with the same chart value are drawn together.")
+
+
+class HealthAnalyticsLabTrend(HealthAnalyticsSeriesSummary):
+    code: str
+    label: str
+    unit: str | None
+    other_units: list[str | None] = Field(
+        description="Other units recorded for this code, summarized as separate lab trends."
+    )
 
 
 class HealthAnalyticsSummary(BaseModel):
     period_days: int
+    trend_method: Literal["theil_sen"]
     summaries: list[HealthAnalyticsMetricSummary]
+    lab_trends: list[HealthAnalyticsLabTrend]
 
 
 class HealthScoreComponentSummary(BaseModel):

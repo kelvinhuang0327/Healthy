@@ -29,6 +29,10 @@ def import_external_metrics_csv(
 ) -> ExternalMetricCsvImportSummary:
     rows = parse_health_metric_rows(csv_payload)
     try:
+        voided_fingerprints = HealthMetricRepository.voided_source_fingerprints(
+            database_session,
+            person_id,
+        )
         inserted_count = HealthMetricRepository.import_external_metrics(
             database_session,
             person_id=person_id,
@@ -42,4 +46,7 @@ def import_external_metrics_csv(
     return build_import_summary(
         rows=rows,
         inserted_count=inserted_count,
+        voided_skipped_count=sum(
+            row.source_record_fingerprint in voided_fingerprints for row in rows
+        ),
     )

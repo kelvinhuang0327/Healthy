@@ -21,7 +21,15 @@ import {
   type SymptomLog,
   type SymptomLogInput,
   type NotificationCapabilities,
+  type VoidedRecords,
 } from "../lib/api";
+import {
+  metricLabel,
+  symptomLabel,
+  VoidedRecordsCard,
+  VoidNotice,
+  type VoidableRecord,
+} from "./voided-records";
 
 function localDateTimeInputValue(value: string): string {
   const date = new Date(value);
@@ -150,6 +158,9 @@ export default function Home() {
   const [csvImportSummary, setCsvImportSummary] =
     useState<ExternalMetricCsvImportSummary | null>(null);
   const [csvImporting, setCsvImporting] = useState(false);
+  const [voidedRecords, setVoidedRecords] = useState<VoidedRecords | null>(null);
+  const [voidNotice, setVoidNotice] = useState<VoidableRecord | null>(null);
+  const [voidSaving, setVoidSaving] = useState(false);
   const [error, setError] = useState("");
   const selectedPersonIdRef = useRef<string | null>(null);
   const latestMetric = assistantToday?.latest_metric ?? null;
@@ -193,6 +204,8 @@ export default function Home() {
         setMetrics([]);
         setHealthScore(null);
         setSymptomLogs([]);
+        setVoidedRecords(null);
+        setVoidNotice(null);
         setHealthActions([]);
         setActionReminders({});
         setDueReminders([]);
@@ -273,6 +286,7 @@ export default function Home() {
       api.riskAlerts(effectiveSelectedPersonId),
       api.actionRecommendations(effectiveSelectedPersonId),
       api.dueHealthActionReminders(effectiveSelectedPersonId),
+      api.voidedRecords(effectiveSelectedPersonId),
     ])
       .then(async ([
           metricRows,
@@ -283,6 +297,7 @@ export default function Home() {
           alerts,
           recommendations,
           due,
+          voided,
         ]) => {
           const reminderEntries = await loadActionReminders(
             effectiveSelectedPersonId,
@@ -292,6 +307,7 @@ export default function Home() {
             setMetrics(metricRows);
             setHealthScore(score);
             setSymptomLogs(symptomRows);
+            setVoidedRecords(voided);
             setHealthActions(actionRows);
             setAssistantToday(today);
             setRiskAlerts(alerts);
@@ -321,6 +337,8 @@ export default function Home() {
             setMetrics([]);
             setHealthScore(null);
             setSymptomLogs([]);
+            setVoidedRecords(null);
+            setVoidNotice(null);
             setHealthActions([]);
             setActionReminders({});
             setDueReminders([]);
@@ -529,6 +547,8 @@ export default function Home() {
       setMetrics([]);
       setHealthScore(null);
       setSymptomLogs([]);
+      setVoidedRecords(null);
+      setVoidNotice(null);
       setHealthActions([]);
       setActionReminders({});
       setDueReminders([]);
@@ -663,6 +683,52 @@ export default function Home() {
       );
     } finally {
       setMetricSaving(false);
+    }
+  }
+
+  async function setRecordVoided(record: VoidableRecord, voided: boolean) {
+    setError("");
+    const personId = selectedPerson?.id;
+    if (!personId || voidSaving) {
+      return;
+    }
+    setVoidSaving(true);
+    try {
+      const change = voided ? api.voidRecord : api.restoreRecord;
+      await change(personId, record.collection, record.id);
+      if (selectedPersonIdRef.current !== personId) {
+        return;
+      }
+      setVoidNotice((current) =>
+        voided ? record : current?.id === record.id ? null : current,
+      );
+      try {
+        const [metricRows, symptomRows, voidedRows] = await Promise.all([
+          api.healthMetrics(personId),
+          api.symptomLogs(personId),
+          api.voidedRecords(personId),
+        ]);
+        if (selectedPersonIdRef.current === personId) {
+          setMetrics(metricRows);
+          setSymptomLogs(symptomRows);
+          setVoidedRecords(voidedRows);
+        }
+      } catch {
+        setError(
+          `The record was ${voided ? "voided" : "restored"}, but this page could not refresh. Reload to see the change.`,
+        );
+      }
+      await refreshRecordSummaries(personId);
+    } catch (reason) {
+      if (selectedPersonIdRef.current === personId) {
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : `Could not ${voided ? "void" : "restore"} this record. Nothing was changed.`,
+        );
+      }
+    } finally {
+      setVoidSaving(false);
     }
   }
 
@@ -1034,6 +1100,8 @@ export default function Home() {
       setMetrics([]);
       setHealthScore(null);
       setSymptomLogs([]);
+      setVoidedRecords(null);
+      setVoidNotice(null);
       setHealthActions([]);
       setAssistantToday(null);
       setCsvImportSummary(null);
@@ -1553,6 +1621,14 @@ export default function Home() {
           {selectedPerson ? (
             <article className="card">
               <h2>Symptom timeline for {selectedPerson.display_name}</h2>
+              {voidNotice?.collection === "symptoms" ? (
+                <VoidNotice
+                  key={voidNotice.id}
+                  record={voidNotice}
+                  busy={voidSaving}
+                  onUndo={(record) => void setRecordVoided(record, false)}
+                />
+              ) : null}
               <ul className="metrics" data-testid="symptom-list">
                 {personRecordsLoading ? (
                   <li data-testid="symptom-loading">Loading symptoms…</li>
@@ -1668,15 +1744,35 @@ export default function Home() {
                         </div>
                       </form>
                     ) : (
-                      <button
-                        className="secondary"
-                        type="button"
-                        data-testid="edit-symptom-button"
-                        disabled={symptomSaving}
-                        onClick={() => setEditingSymptomId(symptomLog.id)}
-                      >
-                        Edit symptom
-                      </button>
+                      <div className="edit-actions">
+                        <button
+                          className="secondary"
+                          type="button"
+                          data-testid="edit-symptom-button"
+                          disabled={symptomSaving}
+                          onClick={() => setEditingSymptomId(symptomLog.id)}
+                        >
+                          Edit symptom
+                        </button>
+                        <button
+                          className="secondary"
+                          type="button"
+                          data-testid="void-symptom-button"
+                          disabled={symptomSaving || voidSaving}
+                          onClick={() =>
+                            void setRecordVoided(
+                              {
+                                collection: "symptoms",
+                                id: symptomLog.id,
+                                label: symptomLabel(symptomLog),
+                              },
+                              true,
+                            )
+                          }
+                        >
+                          Void symptom
+                        </button>
+                      </div>
                     )}
                   </li>
                 ))}
@@ -1813,6 +1909,12 @@ export default function Home() {
                     Import complete: <strong>{csvImportSummary.imported_count}</strong> imported,{" "}
                     <strong>{csvImportSummary.duplicate_count}</strong> duplicate/existing (total {csvImportSummary.total_rows} rows).
                   </p>
+                  {csvImportSummary.voided_skipped_count > 0 ? (
+                    <p data-testid="metric-csv-voided">
+                      <strong>{csvImportSummary.voided_skipped_count}</strong> skipped because
+                      you voided them. To use them again, restore them under Voided records.
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
             </article>
@@ -1821,6 +1923,14 @@ export default function Home() {
           {selectedPerson ? (
             <article className="card">
               <h2>Health metric history for {selectedPerson.display_name}</h2>
+              {voidNotice?.collection === "metrics" ? (
+                <VoidNotice
+                  key={voidNotice.id}
+                  record={voidNotice}
+                  busy={voidSaving}
+                  onUndo={(record) => void setRecordVoided(record, false)}
+                />
+              ) : null}
               <ul className="metrics" data-testid="metric-list">
                 {personRecordsLoading ? (
                   <li data-testid="metric-loading">Loading measurements…</li>
@@ -1985,20 +2095,51 @@ export default function Home() {
                         </div>
                       </form>
                     ) : (
-                      <button
-                        className="secondary"
-                        type="button"
-                        data-testid="edit-metric-button"
-                        disabled={metricSaving}
-                        onClick={() => setEditingMetricId(metric.id)}
-                      >
-                        Edit measurement
-                      </button>
+                      <div className="edit-actions">
+                        <button
+                          className="secondary"
+                          type="button"
+                          data-testid="edit-metric-button"
+                          disabled={metricSaving}
+                          onClick={() => setEditingMetricId(metric.id)}
+                        >
+                          Edit measurement
+                        </button>
+                        <button
+                          className="secondary"
+                          type="button"
+                          data-testid="void-metric-button"
+                          disabled={metricSaving || voidSaving}
+                          onClick={() =>
+                            void setRecordVoided(
+                              {
+                                collection: "metrics",
+                                id: metric.id,
+                                label: metricLabel(metric),
+                              },
+                              true,
+                            )
+                          }
+                        >
+                          Void measurement
+                        </button>
+                      </div>
                     )}
                   </li>
                 ))}
               </ul>
             </article>
+          ) : null}
+
+          {selectedPerson ? (
+            <VoidedRecordsCard
+              personName={selectedPerson.display_name}
+              records={voidedRecords}
+              loading={personRecordsLoading}
+              failed={personRecordsError}
+              busy={voidSaving}
+              onRestore={(record) => void setRecordVoided(record, false)}
+            />
           ) : null}
 
           {selectedPerson ? (

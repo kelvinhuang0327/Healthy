@@ -417,6 +417,60 @@ test("upload, review, persistence, and explicit canonical confirmation", async (
   expect(consoleErrors).toEqual([]);
 });
 
+test("a wrong confirmed report can be voided, stays voided on upload, and can be restored", async ({
+  page,
+}) => {
+  await register(page, `report-void-${Date.now()}@example.com`, "Report Void Owner");
+  const personId = await page.getByTestId("person-card").first().getAttribute("data-person-id");
+  const historyUrl = `/history?person_id=${personId}`;
+  const reportsUrl = `/reports?person_id=${personId}`;
+  const upload = async () => {
+    await page.getByTestId("report-file-input").setInputFiles({
+      name: "wrong-lab.pdf",
+      mimeType: "application/pdf",
+      buffer: syntheticPdf([
+        "Source: Synthetic Wrong Lab",
+        "Report Date: 2026-09-01",
+        "Glucose: 920 mg/dL (65-99)",
+      ]),
+    });
+    await page.getByTestId("report-upload-button").click();
+  };
+
+  await page.goto(reportsUrl);
+  await upload();
+  await page.getByTestId("report-review-confirm").click();
+  const report = page.getByTestId("confirmed-health-report");
+  await expect(report).toContainText("Health History now includes this report");
+
+  await page.getByTestId("void-report-button").click();
+  await expect(report).toContainText("This report is voided and does not count");
+  await expect(report).toContainText("920");
+  await expect(page.getByTestId("report-intake-message")).toContainText("Report voided");
+  await expect(page.getByTestId("report-intake-card")).toContainText("Voided");
+  await expect(page.getByTestId("confirmed-report-history-link")).toHaveCount(0);
+
+  await upload();
+  await expect(page.getByTestId("report-intake-message")).toContainText(
+    "1 report skipped because you voided it",
+  );
+  await expect(page.getByTestId("report-intake-card")).toHaveCount(1);
+  await page.goto(historyUrl);
+  await expect(page.getByTestId("history-empty")).toBeVisible();
+  await page.goto("/");
+  await expect(
+    page.locator('[data-testid="voided-record"][data-record-collection="reports"]'),
+  ).toContainText("Synthetic Wrong Lab");
+
+  await page.goto(reportsUrl);
+  await expect(report).toContainText("This report is voided and does not count");
+  await page.getByTestId("restore-report-button").click();
+  await expect(report).toContainText("Health History now includes this report");
+  await expect(report).toContainText("920");
+  await page.goto(historyUrl);
+  await expect(page.getByTestId("history-item")).toHaveCount(1);
+});
+
 test("report navigation stays isolated to the selected Person", async ({
   page,
 }) => {

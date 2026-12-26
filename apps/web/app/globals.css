@@ -309,6 +309,126 @@ textarea:focus-visible {
   font-size: 0.9rem;
 }
 
+.trend-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+
+.trend-grid > .card {
+  min-width: 0;
+}
+
+.trend-grid h3 {
+  margin: 0;
+}
+
+.trend-section-heading {
+  margin: 18px 0 0;
+}
+
+.trend-series {
+  border-top: 1px solid #d7e5df;
+  margin-top: 14px;
+  padding-top: 14px;
+}
+
+.trend-chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+
+.trend-chart-plot {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+}
+
+.trend-chart-plot:focus-visible {
+  outline: 3px solid #31866b;
+  outline-offset: 2px;
+}
+
+.trend-chart-plot text {
+  fill: #4b6a61;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-gridline {
+  stroke: #e1eae6;
+}
+
+.trend-crosshair {
+  stroke: #4b6a61;
+}
+
+.trend-marker {
+  stroke: #ffffff;
+  stroke-width: 2;
+  paint-order: stroke;
+}
+
+.trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: #4b6a61;
+  font-size: 0.9rem;
+}
+
+.trend-legend svg {
+  margin-right: 6px;
+}
+
+.trend-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  /* Room for two lines, so picking a point does not move the page. */
+  min-height: 2.9em;
+  margin: 0;
+  color: #4b6a61;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.trend-readout strong {
+  color: #15372d;
+}
+
+.trend-chart summary {
+  color: #176b50;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.trend-table {
+  max-height: 260px;
+  margin-top: 8px;
+  overflow: auto;
+}
+
+.trend-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.trend-table th,
+.trend-table td {
+  border-top: 1px solid #d7e5df;
+  padding: 6px 8px 6px 0;
+  text-align: left;
+  vertical-align: top;
+}
+
 .history-empty {
   border: 1px dashed #aec6bc;
   border-radius: 14px;

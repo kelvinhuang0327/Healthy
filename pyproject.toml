@@ -6,20 +6,20 @@ requires-python = ">=3.14,<3.15"
 dependencies = [
   "alembic==1.20.1",
   "email-validator==2.4.0",
-  "fastapi==0.168.1",
+  "fastapi==0.168.4",
   "pillow==13.0.0",
   "pwdlib[argon2]==0.4.2",
   "pydantic==2.14.4",
-  "pypdf==7.4.0",
+  "pypdf==7.4.2",
   "pytesseract==0.3.13",
-  "python-multipart==0.0.34",
+  "python-multipart==0.0.37",
   "sqlalchemy==2.1.10",
-  "uvicorn==0.57.0",
+  "uvicorn==0.58.0",
 ]
 
 [project.optional-dependencies]
 report-ocr = [
-  "pypdfium2==5.15.2",
+  "pypdfium2==5.16.0",
 ]
 legacy-postgres = [
   "psycopg[binary]==3.3.10",
@@ -28,9 +28,9 @@ legacy-postgres = [
 [dependency-groups]
 dev = [
   "httpx2==2.18.1",
-  "mypy==2.4.1",
+  "mypy==2.5.0",
   "pytest==9.2.0",
-  "ruff==0.17.7",
+  "ruff==0.17.8",
 ]
 
 [tool.uv]

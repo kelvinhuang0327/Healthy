@@ -1278,6 +1278,7 @@ def get_assistant_today(
                 status=actions_domain.HealthActionStatus(action.status),
                 due_at=action.due_at,
                 completed_at=action.completed_at,
+                source_rule_code=action.source_rule_code,
             )
             for action in open_actions
         ],

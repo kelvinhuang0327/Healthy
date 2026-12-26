@@ -19,7 +19,7 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session
 
-from healthy.application import services, summary_exports
+from healthy.application import services, summary_exports, zh_text
 from healthy.application.analytics import MAX_PERIOD_DAYS, TREND_METHOD, SeriesSummary
 from healthy.application.services import AuthenticatedSession
 from healthy.domain import report_intakes as report_intakes_domain
@@ -1483,7 +1483,8 @@ def export_person_summary(
         media_type="text/html",
         headers={
             "Content-Disposition": (
-                f'attachment; filename="healthy-summary-{person_id}-{now.date().isoformat()}.html"'
+                f'attachment; filename="healthy-summary-{person_id}-'
+                f'{now.astimezone(zh_text.TAIWAN).date().isoformat()}.html"'
             ),
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",

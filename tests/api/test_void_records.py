@@ -116,7 +116,7 @@ def _read(client: TestClient, person_id: str, reader: str) -> str:
     response = client.get(f"/v1/persons/{person_id}/{READERS[reader]}")
     assert response.status_code == 200
     if reader == "export":
-        return re.sub(r"Generated at \(UTC\):</strong>[^<]*", "", response.text)
+        return re.sub(r"產生時間：</strong>[^<]*", "", response.text)
     body = response.json()
     if reader == "today":
         del body["generated_at"]

@@ -76,7 +76,7 @@ test("retry UI restores the failed ID and confirms only human-corrected Chinese 
   await expect(page.getByTestId("report-candidate-value").first()).toHaveValue("92");
   await expect(page.getByTestId("report-review-section")).toContainText("掃描 PDF OCR 第 ");
   const beforeConfirmation = await context.request.get(`/api/v1/persons/${personId}/summary-export`);
-  expect(await beforeConfirmation.text()).toContain("No confirmed lab report");
+  expect(await beforeConfirmation.text()).toContain("沒有已確認的健檢報告");
   expect((await postRetry(context, personId, failed.id, await readFile(scan!))).status()).toBe(409);
 
   await page.getByTestId("report-candidate-value").first().fill("93.25");

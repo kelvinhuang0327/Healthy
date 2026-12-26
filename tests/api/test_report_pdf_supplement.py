@@ -57,7 +57,7 @@ def test_cross_page_draft_confirm_history_and_restart_preserve_both_measurements
     assert digital["parser_confidence"] is None
     assert scanned["parser_provenance"].startswith("ocr_pdf:page-2:")
     assert scanned["parser_confidence"] >= 0.6
-    assert "No confirmed lab report" in client.get(f"/v1/persons/{person}/summary-export").text
+    assert "沒有已確認的健檢報告" in client.get(f"/v1/persons/{person}/summary-export").text
     path = f"/v1/persons/{person}/report-intakes/{intake['id']}"
     patched = client.patch(
         path,
@@ -228,7 +228,7 @@ def test_real_unreliable_supplement_is_failed_intake_with_no_partial_history(cli
         ).status_code
         == 409
     )
-    assert "No confirmed lab report" in client.get(f"/v1/persons/{person}/summary-export").text
+    assert "沒有已確認的健檢報告" in client.get(f"/v1/persons/{person}/summary-export").text
 
 
 def test_processing_and_combined_output_share_the_character_limit(monkeypatch):

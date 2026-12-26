@@ -48,7 +48,7 @@ def test_real_title_and_chinese_image_table_is_a_reviewable_draft(client):
     assert observation["parser_provenance"].startswith("ocr_pdf:page-1:")
     assert observation["parser_confidence"] >= float(parser.MIN_OCR_LINE_CONFIDENCE)
     path = f"/v1/persons/{person_id}/report-intakes/{intake['id']}"
-    assert "No confirmed lab report" in client.get(f"/v1/persons/{person_id}/summary-export").text
+    assert "沒有已確認的健檢報告" in client.get(f"/v1/persons/{person_id}/summary-export").text
     assert client.post(path + "/confirm", headers=csrf_headers(client)).status_code == 422
     corrected = client.patch(
         path,

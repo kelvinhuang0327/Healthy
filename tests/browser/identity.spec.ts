@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { addPerson } from "./home";
 
 const password = "Synthetic-Only-Password-42";
 
@@ -8,17 +9,17 @@ async function register(
   displayName: string,
 ): Promise<string> {
   await page.goto("/");
-  await page.getByTestId("register-form").getByLabel("Email").fill(email);
-  await page.getByTestId("register-form").getByLabel("Password").fill(password);
+  await page.getByTestId("register-form").getByLabel("電子郵件").fill(email);
+  await page.getByTestId("register-form").getByLabel("密碼").fill(password);
   await page
     .getByTestId("register-form")
-    .getByLabel("Your display name")
+    .getByLabel("你的名稱")
     .fill(displayName);
-  await page.getByRole("button", { name: "Register securely" }).click();
-  await expect(page.getByText("Session active")).toBeVisible();
+  await page.getByRole("button", { name: "註冊" }).click();
+  await expect(page.getByText("已登入")).toBeVisible();
   const defaultPerson = page.getByTestId("person-card").first();
   await expect(defaultPerson).toContainText(displayName);
-  await expect(defaultPerson).toContainText("Default Person");
+  await expect(defaultPerson).toContainText("預設成員");
   return (await defaultPerson.getAttribute("data-person-id")) ?? "";
 }
 
@@ -96,9 +97,7 @@ test("register, manage Persons, logout, login, and deny foreign Person access", 
   await register(page, email, "Owner Synthetic Person");
   await assertNoCredentialStorage(context, page);
 
-  await page.getByTestId("person-form").getByLabel("Display name").fill("Child Person");
-  await page.getByTestId("person-form").getByLabel("Relationship").selectOption("child");
-  await page.getByRole("button", { name: "Create Person" }).click();
+  await addPerson(page, "Child Person", "child");
   await expect(page.getByTestId("person-card")).toHaveCount(2);
   await expect(page.getByText("Child Person")).toBeVisible();
 
@@ -110,12 +109,12 @@ test("register, manage Persons, logout, login, and deny foreign Person access", 
   }, foreignPersonId);
   expect(foreignStatus).toBe(404);
 
-  await page.getByRole("button", { name: "Log out" }).click();
+  await page.getByRole("button", { name: "登出" }).click();
   await expect(page.getByTestId("login-form")).toBeVisible();
 
-  await page.getByTestId("login-form").getByLabel("Email").fill(email);
-  await page.getByTestId("login-form").getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByTestId("login-form").getByLabel("電子郵件").fill(email);
+  await page.getByTestId("login-form").getByLabel("密碼").fill(password);
+  await page.getByRole("button", { name: "登入" }).click();
   await expect(page.getByTestId("session-email")).toHaveText(email);
   await expect(page.getByTestId("person-card")).toHaveCount(2);
   await assertNoCredentialStorage(context, page);

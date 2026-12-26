@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
+import { locale, strings } from "../lib/strings.ts";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Healthy",
-  description:
-    "Private health tracking for measurements, symptoms, habits, and reminders. Health summaries are informational, not diagnoses.",
+  title: strings.app.name,
+  description: strings.app.description,
 };
 
 export default function RootLayout({
@@ -13,7 +13,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang={locale}>
       <body>{children}</body>
     </html>
   );

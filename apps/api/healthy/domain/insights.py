@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
@@ -64,6 +65,8 @@ class Insight:
     headline: str
     observed_at: datetime
     evidence: tuple[EvidenceReference, ...]
+    # The values written into the headline, so a client can word it itself.
+    headline_params: Mapping[str, str | int | None] = field(default_factory=dict)
 
 
 _METRIC_FIELDS: tuple[tuple[str, str, str | None], ...] = (
@@ -154,6 +157,11 @@ def _metric_change_insights(metrics: list[MetricSnapshot]) -> list[Insight]:
                 ),
                 observed_at=latest.recorded_at,
                 evidence=evidence,
+                headline_params={
+                    "metric": field_name,
+                    "previous_value": _format_value(previous_value),
+                    "latest_value": _format_value(latest_value),
+                },
             )
         )
     return insights
@@ -190,6 +198,7 @@ def _symptom_pattern_insights(symptoms: list[SymptomSnapshot]) -> list[Insight]:
                 headline=(f"{latest.symptom} appears in {len(records)} recorded symptom entries."),
                 observed_at=latest.occurred_at,
                 evidence=evidence,
+                headline_params={"symptom": latest.symptom, "count": len(records)},
             )
         )
     return insights
@@ -239,6 +248,10 @@ def _report_observation_insights(
                 ),
                 observed_at=latest.observed_at,
                 evidence=evidence,
+                headline_params={
+                    "display_name": latest.display_name,
+                    "value": _report_observation_value(latest),
+                },
             )
         )
     return insights

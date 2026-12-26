@@ -3,6 +3,7 @@ from __future__ import annotations
 import mimetypes
 import uuid
 from datetime import UTC, datetime
+from tempfile import TemporaryFile
 from typing import Annotated, Any
 
 from fastapi import (
@@ -17,14 +18,17 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from healthy.application import services, summary_exports
 from healthy.application.analytics import MAX_PERIOD_DAYS, TREND_METHOD, SeriesSummary
 from healthy.application.services import AuthenticatedSession
+from healthy.domain import apple_health as apple_health_domain
 from healthy.domain import report_intakes as report_intakes_domain
 from healthy.domain import reports as reports_domain
 from healthy.domain.external_imports import HealthMetricCsvImportValidationError
+from healthy.domain.records import RecordCollection
 from healthy.infrastructure.config import Settings
 from healthy.infrastructure.models import Person
 from healthy.presentation.dependencies import (
@@ -43,6 +47,7 @@ from healthy.presentation.schemas import (
     ActionRecommendationAcceptanceSummary,
     ActionRecommendationsSummary,
     ActionRecommendationSummary,
+    AppleHealthImportSummary,
     AssistantTodaySummary,
     DailyAttentionItemSummary,
     DueHealthActionReminderSummary,
@@ -75,6 +80,7 @@ from healthy.presentation.schemas import (
     PersonCreate,
     PersonHeightUpdate,
     PersonSummary,
+    RecordVoidStateSummary,
     RegistrationResponse,
     ReportIntakeDetail,
     ReportIntakeSummary,
@@ -86,6 +92,9 @@ from healthy.presentation.schemas import (
     SessionSummary,
     SymptomLogCreate,
     SymptomLogSummary,
+    VoidedHealthMetricSummary,
+    VoidedRecordsSummary,
+    VoidedSymptomLogSummary,
 )
 
 router = APIRouter(prefix="/v1")
@@ -352,6 +361,99 @@ def _get_owned_person(
     return person
 
 
+def _set_record_voided(
+    person_id: uuid.UUID,
+    collection: RecordCollection,
+    record_id: uuid.UUID,
+    voided_at: datetime | None,
+    authenticated: AuthenticatedSession,
+    database_session: Session,
+) -> RecordVoidStateSummary:
+    record = services.set_record_voided(
+        database_session,
+        owner_account_id=authenticated.account.id,
+        person_id=person_id,
+        collection=collection,
+        record_id=record_id,
+        voided_at=voided_at,
+    )
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Record not found",
+        )
+    return RecordVoidStateSummary(collection=collection, id=record.id, voided_at=record.voided_at)
+
+
+@router.post(
+    "/persons/{person_id}/{collection}/{record_id}/void",
+    response_model=RecordVoidStateSummary,
+)
+def void_record(
+    person_id: uuid.UUID,
+    collection: RecordCollection,
+    record_id: uuid.UUID,
+    authenticated: Annotated[AuthenticatedSession, Depends(get_command_session)],
+    database_session: Annotated[Session, Depends(get_database_session)],
+) -> RecordVoidStateSummary:
+    """Stop a record from counting anywhere without deleting it. Safe to repeat."""
+    return _set_record_voided(
+        person_id, collection, record_id, datetime.now(UTC), authenticated, database_session
+    )
+
+
+@router.post(
+    "/persons/{person_id}/{collection}/{record_id}/restore",
+    response_model=RecordVoidStateSummary,
+)
+def restore_record(
+    person_id: uuid.UUID,
+    collection: RecordCollection,
+    record_id: uuid.UUID,
+    authenticated: Annotated[AuthenticatedSession, Depends(get_command_session)],
+    database_session: Annotated[Session, Depends(get_database_session)],
+) -> RecordVoidStateSummary:
+    """Make a voided record count again with its original values. Safe to repeat."""
+    return _set_record_voided(
+        person_id, collection, record_id, None, authenticated, database_session
+    )
+
+
+@router.get(
+    "/persons/{person_id}/voided-records",
+    response_model=VoidedRecordsSummary,
+)
+def get_voided_records(
+    person_id: uuid.UUID,
+    authenticated: Annotated[AuthenticatedSession, Depends(get_authenticated_session)],
+    database_session: Annotated[Session, Depends(get_database_session)],
+) -> VoidedRecordsSummary:
+    records = services.list_voided_records(
+        database_session,
+        owner_account_id=authenticated.account.id,
+        person_id=person_id,
+    )
+    if records is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Person not found",
+        )
+    return VoidedRecordsSummary(
+        metrics=[
+            VoidedHealthMetricSummary.model_validate(record)
+            for record in records[RecordCollection.METRICS]
+        ],
+        symptoms=[
+            VoidedSymptomLogSummary.model_validate(record)
+            for record in records[RecordCollection.SYMPTOMS]
+        ],
+        reports=[
+            HealthReportSummary.model_validate(record)
+            for record in records[RecordCollection.REPORTS]
+        ],
+    )
+
+
 @router.post(
     "/persons/{person_id}/metrics",
     response_model=HealthMetricSummary,
@@ -509,6 +611,92 @@ async def post_external_metric_csv_import(
     return ExternalMetricCsvImportSummary.model_validate(summary)
 
 
+async def _import_apple_health(
+    person: Person,
+    request: Request,
+    database_session: Session,
+    *,
+    confirmed: bool,
+) -> AppleHealthImportSummary:
+    """Read the uploaded export from a temporary file that is gone when this returns."""
+    try:
+        with TemporaryFile() as upload:
+            size = 0
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > apple_health_domain.MAX_UPLOAD_BYTES:
+                    raise apple_health_domain.AppleHealthTooLargeError(
+                        "The Apple Health file is larger than the 500 MB limit."
+                    )
+                upload.write(chunk)
+            # A large export takes a while; other requests go on in the meantime.
+            summary = await run_in_threadpool(
+                services.import_apple_health,
+                database_session,
+                person_id=person.id,
+                file=upload,
+                now=datetime.now(UTC),
+                confirmed=confirmed,
+            )
+    except apple_health_domain.AppleHealthTooLargeError as error:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=str(error),
+        ) from error
+    except apple_health_domain.AppleHealthImportError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
+    except services.HealthMetricImportIntegrityError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Invalid request",
+        ) from error
+    return AppleHealthImportSummary.model_validate(summary)
+
+
+APPLE_HEALTH_REQUEST: dict[str, Any] = {
+    "requestBody": {
+        "required": True,
+        "description": "The zip that the iPhone Health app exports, or the XML file inside it.",
+        "content": {
+            "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
+        },
+    },
+}
+
+
+@router.post(
+    "/persons/{person_id}/metrics/imports/apple-health/preview",
+    response_model=AppleHealthImportSummary,
+    openapi_extra=APPLE_HEALTH_REQUEST,
+)
+async def post_apple_health_preview(
+    person_id: uuid.UUID,
+    request: Request,
+    authenticated: Annotated[AuthenticatedSession, Depends(get_command_session)],
+    database_session: Annotated[Session, Depends(get_database_session)],
+) -> AppleHealthImportSummary:
+    person = _get_owned_person(person_id, authenticated, database_session)
+    return await _import_apple_health(person, request, database_session, confirmed=False)
+
+
+@router.post(
+    "/persons/{person_id}/metrics/imports/apple-health",
+    response_model=AppleHealthImportSummary,
+    openapi_extra=APPLE_HEALTH_REQUEST,
+)
+async def post_apple_health_import(
+    person_id: uuid.UUID,
+    request: Request,
+    authenticated: Annotated[AuthenticatedSession, Depends(get_command_session)],
+    database_session: Annotated[Session, Depends(get_database_session)],
+) -> AppleHealthImportSummary:
+    person = _get_owned_person(person_id, authenticated, database_session)
+    return await _import_apple_health(person, request, database_session, confirmed=True)
+
+
 @router.get(
     "/persons/{person_id}/health-score",
     response_model=HealthScoreSummary,
@@ -542,6 +730,7 @@ def get_health_score(
                 penalty=component.penalty,
                 evidence_ids=list(component.evidence_ids),
                 rationale=component.rationale,
+                rationale_params=dict(component.rationale_params),
             )
             for component in result.components
         ],
@@ -1293,6 +1482,8 @@ def get_assistant_today(
                 confidence=item.confidence,
                 limitations=item.limitations,
                 rule_version=item.rule_version,
+                rationale_code=item.rationale_code,
+                rationale_params=dict(item.rationale_params),
             )
             for item in result.daily_attention
         ],
@@ -1313,6 +1504,7 @@ def get_assistant_today(
                     )
                     for evidence in insight.evidence
                 ],
+                headline_params=dict(insight.headline_params),
             )
             for insight in result.insights
         ],
@@ -1353,6 +1545,7 @@ def get_health_history(
                 report_id=item.source.report_id,
                 report_source_name=item.source.report_source_name,
             ),
+            text_params=dict(item.text_params),
         )
         for item in history
     ]

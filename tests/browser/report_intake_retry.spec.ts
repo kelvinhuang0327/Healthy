@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { readFile, writeFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
+import { addPerson, openTab } from "./home";
 
 const password = "Synthetic-Retry-UI-Password-42";
 type Handoff = { email: string; personId: string; intakeId: string; reportId: string };
@@ -8,10 +9,10 @@ type Handoff = { email: string; personId: string; intakeId: string; reportId: st
 async function register(page: Page, email: string, name: string) {
   await page.goto("/");
   const form = page.getByTestId("register-form");
-  await form.getByLabel("Email").fill(email);
-  await form.getByLabel("Password").fill(password);
-  await form.getByLabel("Your display name").fill(name);
-  await form.getByRole("button", { name: "Register securely" }).click();
+  await form.getByLabel("電子郵件").fill(email);
+  await form.getByLabel("密碼").fill(password);
+  await form.getByLabel("你的名稱").fill(name);
+  await form.getByRole("button", { name: "註冊" }).click();
   await expect(page.getByTestId("session-email")).toHaveText(email);
 }
 
@@ -48,6 +49,7 @@ test("retry UI restores the failed ID and confirms only human-corrected Chinese 
   await register(page, email, "合成重試人物");
   const personId = (await page.getByTestId("person-card").first().getAttribute("data-person-id"))!;
   await page.getByTestId("person-card").first().click();
+  await openTab(page, "資料");
   await page.getByTestId("reports-link").click();
   await page.getByTestId("report-file-input").setInputFiles(scan!);
   const firstUpload = page.waitForResponse((response) => response.url().endsWith("/report-intakes") && response.request().method() === "POST");
@@ -60,7 +62,7 @@ test("retry UI restores the failed ID and confirms only human-corrected Chinese 
 
   await page.getByTestId("report-file-input").setInputFiles(wrong!);
   await page.getByTestId("report-retry-button").click();
-  await expect(page.getByTestId("report-intake-error")).toContainText("original file");
+  await expect(page.getByTestId("report-intake-error")).toContainText("原本的檔案");
   await expect(page.getByTestId("report-retry-section")).toBeVisible();
   // Restore only this test's missing model link. The installed model stays unchanged.
   await symlink(join(modelSource!, "chi_tra.traineddata"), join(modelDirectory!, "chi_tra.traineddata"));
@@ -72,14 +74,14 @@ test("retry UI restores the failed ID and confirms only human-corrected Chinese 
   expect(recovered.status).toBe("pending_review");
   await expect(page.getByTestId("report-review-section")).toBeVisible({ timeout: 35_000 });
   await expect(page.getByTestId("report-candidate-value").first()).toHaveValue("92");
-  await expect(page.getByTestId("report-review-section")).toContainText("ocr_pdf:page-");
+  await expect(page.getByTestId("report-review-section")).toContainText("掃描 PDF OCR 第 ");
   const beforeConfirmation = await context.request.get(`/api/v1/persons/${personId}/summary-export`);
-  expect(await beforeConfirmation.text()).toContain("No confirmed lab report");
+  expect(await beforeConfirmation.text()).toContain("沒有已確認的健檢報告");
   expect((await postRetry(context, personId, failed.id, await readFile(scan!))).status()).toBe(409);
 
   await page.getByTestId("report-candidate-value").first().fill("93.25");
   await page.getByTestId("report-review-save").click();
-  await expect(page.getByTestId("report-intake-message")).toContainText("saved");
+  await expect(page.getByTestId("report-intake-message")).toContainText("已儲存");
   await page.reload();
   await expect(page.getByTestId("report-candidate-value").first()).toHaveValue("93.25");
   await page.getByTestId("report-file-input").setInputFiles(scan!);
@@ -96,7 +98,7 @@ test("retry UI restores the failed ID and confirms only human-corrected Chinese 
   await page.getByTestId("report-file-input").setInputFiles(scan!);
   await page.getByTestId("report-upload-button").click();
   await expect(page.getByTestId("confirmed-health-report")).toContainText("93.25");
-  await expect(page.getByTestId("report-intake-message")).toContainText("already confirmed");
+  await expect(page.getByTestId("report-intake-message")).toContainText("已經確認過");
   await page.getByTestId("confirmed-report-history-link").click();
   await expect(page.getByTestId("history-item").filter({ hasText: "93.25" })).toBeVisible();
   const html = await downloadSummary(page);
@@ -106,10 +108,7 @@ test("retry UI restores the failed ID and confirms only human-corrected Chinese 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await page.goto("/");
-  const personForm = page.getByTestId("person-form");
-  await personForm.getByLabel("Display name").fill("另一合成人物");
-  await personForm.getByLabel("Relationship").selectOption("child");
-  await personForm.getByRole("button", { name: "Create Person" }).click();
+  await addPerson(page, "另一合成人物", "child");
   const childId = (await page.getByTestId("person-card").filter({ hasText: "另一合成人物" }).getAttribute("data-person-id"))!;
   expect((await postRetry(context, childId, failed.id, await readFile(scan!))).status()).toBe(404);
   const other = await browser.newContext();
@@ -132,9 +131,9 @@ test("after real service restart the reviewed report persists in History and dow
   const state = JSON.parse(await readFile(handoffPath!, "utf8")) as Handoff;
   await page.goto("/");
   const login = page.getByTestId("login-form");
-  await login.getByLabel("Email").fill(state.email);
-  await login.getByLabel("Password").fill(password);
-  await login.getByRole("button", { name: "Sign in" }).click();
+  await login.getByLabel("電子郵件").fill(state.email);
+  await login.getByLabel("密碼").fill(password);
+  await login.getByRole("button", { name: "登入" }).click();
   await expect(page.getByTestId("session-email")).toHaveText(state.email);
   await page.goto(`/reports?person_id=${state.personId}`);
   await expect(page.getByTestId("confirmed-health-report")).toContainText("93.25");

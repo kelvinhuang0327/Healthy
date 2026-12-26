@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -34,6 +35,7 @@ class ActionSnapshot:
     status: HealthActionStatus
     due_at: datetime | None
     completed_at: datetime | None
+    source_rule_code: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +63,10 @@ class DailyAttentionItem:
     confidence: Confidence
     limitations: str
     rule_version: str
+    # Which rationale sentence this is, and the values written into it, so a
+    # client can word it itself.
+    rationale_code: str
+    rationale_params: Mapping[str, str | int | None] = field(default_factory=dict)
 
 
 def _due_sort_key(action: ActionSnapshot) -> tuple[datetime, uuid.UUID]:
@@ -68,10 +74,19 @@ def _due_sort_key(action: ActionSnapshot) -> tuple[datetime, uuid.UUID]:
     return (action.due_at, action.id)
 
 
+def _action_params(action: ActionSnapshot) -> dict[str, str | int | None]:
+    assert action.due_at is not None
+    return {
+        "action_title": action.title,
+        "action_source_rule_code": action.source_rule_code,
+        "due_at": action.due_at.isoformat(),
+    }
+
+
 def _describe_open_actions(
     open_actions: list[ActionSnapshot],
     now: datetime,
-) -> tuple[str, Confidence, tuple[ActionSnapshot, ...]]:
+) -> tuple[str, str, dict[str, str | int | None], Confidence, tuple[ActionSnapshot, ...]]:
     with_due = [action for action in open_actions if action.due_at is not None]
     overdue = [action for action in with_due if action.due_at is not None and action.due_at <= now]
 
@@ -83,7 +98,17 @@ def _describe_open_actions(
             f"{len(overdue)} of {len(open_actions)} open action(s) are overdue, "
             f"including '{earliest.title}' (due {earliest.due_at.isoformat()})."
         )
-        return rationale, "high", tuple(overdue)
+        return (
+            rationale,
+            "actions_overdue",
+            {
+                "overdue_count": len(overdue),
+                "open_count": len(open_actions),
+                **_action_params(earliest),
+            },
+            "high",
+            tuple(overdue),
+        )
 
     if with_due:
         with_due.sort(key=_due_sort_key)
@@ -93,10 +118,22 @@ def _describe_open_actions(
             f"{len(open_actions)} action(s) open; next due "
             f"{soonest.due_at.isoformat()} ('{soonest.title}')."
         )
-        return rationale, "medium", tuple(open_actions)
+        return (
+            rationale,
+            "actions_next_due",
+            {"open_count": len(open_actions), **_action_params(soonest)},
+            "medium",
+            tuple(open_actions),
+        )
 
     rationale = f"{len(open_actions)} action(s) open with no due date set."
-    return rationale, "medium", tuple(open_actions)
+    return (
+        rationale,
+        "actions_without_due_date",
+        {"open_count": len(open_actions)},
+        "medium",
+        tuple(open_actions),
+    )
 
 
 def evaluate_daily_attention(
@@ -136,6 +173,7 @@ def evaluate_daily_attention(
                 confidence="low",
                 limitations="Guidance cannot be generated until at least one record exists.",
                 rule_version=RULE_VERSION,
+                rationale_code="nothing_recorded",
             ),
         )
 
@@ -160,6 +198,13 @@ def evaluate_daily_attention(
                     "not a medical diagnosis or treatment interpretation."
                 ),
                 rule_version=RULE_VERSION,
+                rationale_code="confirmed_observations_recorded",
+                rationale_params={
+                    "count": len(confirmed_obs),
+                    "lookback_days": lookback_days,
+                    "display_name": most_recent_obs.display_name,
+                    "observed_at": most_recent_obs.observed_at.isoformat(),
+                },
             )
         )
 
@@ -178,6 +223,13 @@ def evaluate_daily_attention(
                 confidence="medium",
                 limitations="Self-reported entries only; not a clinical assessment.",
                 rule_version=RULE_VERSION,
+                rationale_code="symptoms_recorded",
+                rationale_params={
+                    "count": len(recent_symptoms),
+                    "lookback_days": lookback_days,
+                    "symptom": most_recent.symptom,
+                    "occurred_at": most_recent.occurred_at.isoformat(),
+                },
             )
         )
 
@@ -191,11 +243,15 @@ def evaluate_daily_attention(
                 confidence="high",
                 limitations="Reflects data completeness, not health status.",
                 rule_version=RULE_VERSION,
+                rationale_code="no_metric_recorded",
+                rationale_params={"lookback_days": lookback_days},
             )
         )
 
     if open_actions:
-        rationale, confidence, evidence_source = _describe_open_actions(open_actions, now)
+        rationale, rationale_code, rationale_params, confidence, evidence_source = (
+            _describe_open_actions(open_actions, now)
+        )
         items.append(
             DailyAttentionItem(
                 kind="action_open_or_due",
@@ -205,6 +261,8 @@ def evaluate_daily_attention(
                 confidence=confidence,
                 limitations="Reflects action status only; not a recommendation to act.",
                 rule_version=RULE_VERSION,
+                rationale_code=rationale_code,
+                rationale_params=rationale_params,
             )
         )
 
@@ -224,6 +282,11 @@ def evaluate_daily_attention(
                     "recorded, not whether the action helped."
                 ),
                 rule_version=RULE_VERSION,
+                rationale_code="outcomes_recorded",
+                rationale_params={
+                    "count": len(recent_outcomes),
+                    "lookback_days": lookback_days,
+                },
             )
         )
 

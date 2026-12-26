@@ -23,6 +23,7 @@ from healthy.domain import reminders as reminders_domain
 from healthy.domain import report_intakes as report_intakes_domain
 from healthy.domain import symptoms as symptoms_domain
 from healthy.domain.identity import PersonRelationship
+from healthy.domain.records import RecordCollection
 
 JsonDecimal = Annotated[
     Decimal,
@@ -42,6 +43,10 @@ SleepHours = Annotated[
         decimal_places=metrics_domain.SLEEP_HOURS_DECIMAL_PLACES,
     ),
 ]
+
+
+# The values written into an English sentence, so a client can word it itself.
+TextParams = dict[str, str | int | float | None]
 
 
 class AccountCreate(BaseModel):
@@ -218,6 +223,11 @@ class ExternalMetricCsvImportSummary(BaseModel):
     total_rows: int
     imported_count: int
     duplicate_count: int
+    voided_skipped_count: int = Field(
+        description=(
+            "Rows skipped because the matching record is voided. Not part of duplicate_count."
+        )
+    )
 
 
 class HealthAnalyticsPoint(BaseModel):
@@ -282,6 +292,9 @@ class HealthScoreComponentSummary(BaseModel):
     penalty: int
     evidence_ids: list[uuid.UUID]
     rationale: str
+    rationale_params: dict[str, float | None] = Field(
+        description="The values written into rationale, so a client can word it itself."
+    )
 
 
 class HealthScoreCoverageSummary(BaseModel):
@@ -593,6 +606,8 @@ class DailyAttentionItemSummary(BaseModel):
     confidence: Literal["low", "medium", "high"]
     limitations: str
     rule_version: str
+    rationale_code: str = Field(description="Which rationale sentence this is.")
+    rationale_params: TextParams
 
 
 class InsightEvidenceSummary(BaseModel):
@@ -610,6 +625,7 @@ class InsightSummary(BaseModel):
     headline: str
     observed_at: datetime
     evidence: list[InsightEvidenceSummary]
+    headline_params: TextParams
 
 
 class AssistantTodaySummary(BaseModel):
@@ -639,6 +655,7 @@ class HealthHistoryItemSummary(BaseModel):
     unit: str | None
     detail: str | None
     source: HistorySourceSummary
+    text_params: TextParams
 
 
 class HealthReportObservationSummary(BaseModel):
@@ -669,6 +686,7 @@ class HealthReportSummary(BaseModel):
     status: str
     created_at: datetime
     confirmed_at: datetime | None
+    voided_at: datetime | None
 
 
 class HealthReportDetail(BaseModel):
@@ -683,7 +701,28 @@ class HealthReportDetail(BaseModel):
     status: str
     created_at: datetime
     confirmed_at: datetime | None
+    voided_at: datetime | None
     observations: list[HealthReportObservationSummary]
+
+
+class VoidedHealthMetricSummary(HealthMetricSummary):
+    voided_at: datetime
+
+
+class VoidedSymptomLogSummary(SymptomLogSummary):
+    voided_at: datetime
+
+
+class VoidedRecordsSummary(BaseModel):
+    metrics: list[VoidedHealthMetricSummary]
+    symptoms: list[VoidedSymptomLogSummary]
+    reports: list[HealthReportSummary]
+
+
+class RecordVoidStateSummary(BaseModel):
+    collection: RecordCollection
+    id: uuid.UUID
+    voided_at: datetime | None
 
 
 class ReportIntakeObservationUpdate(BaseModel):
@@ -815,7 +854,20 @@ class ReportIntakeSummary(BaseModel):
     pending_review: bool
     reported_at: datetime | None
     error_message: str | None
+    error_code: str | None = Field(
+        description="Stable code for error_message. Null when the message has no code."
+    )
+    error_page: int | None = Field(description="The PDF page error_message is about, if any.")
     report_id: uuid.UUID | None
+    report_voided_at: datetime | None = Field(
+        description="When the confirmed report was voided. Null while it still counts."
+    )
+    previous_intake_id: uuid.UUID | None = Field(
+        description="The voided review of the same file that this one reviews again."
+    )
+    next_intake_id: uuid.UUID | None = Field(
+        description="The re-review of the same file that started from this voided review."
+    )
     created_at: datetime
     updated_at: datetime
     confirmed_at: datetime | None

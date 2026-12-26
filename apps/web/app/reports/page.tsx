@@ -4,6 +4,8 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   api,
+  errorText,
+  InputError,
   type HealthReportDetail,
   type Person,
   type ReportIntake,
@@ -11,6 +13,11 @@ import {
   type ReportIntakeObservationEdit,
   type SessionSummary,
 } from "../../lib/api";
+import { codeLabel, intakeError, personOption, provenanceText } from "../../lib/api-text.ts";
+import { formatDate, formatNumber } from "../../lib/format.ts";
+import { strings } from "../../lib/strings.ts";
+
+const t = strings.reports;
 
 type ReviewObservation = {
   id?: string;
@@ -58,7 +65,7 @@ function observationForReview(
 function emptyObservation(): ReviewObservation {
   return {
     code: "NEW_OBSERVATION",
-    display_name: "New observation",
+    display_name: t.newObservation,
     value_numeric: "",
     value_text: "",
     unit: "",
@@ -81,8 +88,8 @@ function repeatedMeasurementNotices(observations: ReviewObservation[]): string[]
       row.value_text.trim(), row.unit.trim(), row.observed_at, row.reference_range.trim(),
     ])));
     return signatures.size > 1
-      ? `${code} has differing values, units, dates, or reference ranges. These may be separate measurements or conflicting extraction. All rows are retained; compare their source page and line before confirming.`
-      : `${code} appears ${rows.length} times. Repeated measurements may be valid. All rows are retained; check each source before confirming.`;
+      ? t.repeatedDiffer(code)
+      : t.repeatedSame(code, rows.length);
   });
 }
 
@@ -92,9 +99,7 @@ function toApiObservation(
   const numericText = observation.value_numeric.trim();
   const numericValue = numericText ? Number(numericText) : null;
   if (numericText && !Number.isFinite(numericValue)) {
-    throw new Error(
-      `Enter a finite numeric value for ${observation.display_name}.`,
-    );
+    throw new InputError(t.numberRequired(observation.display_name));
   }
   return {
     ...(observation.id ? { id: observation.id } : {}),
@@ -111,23 +116,31 @@ function toApiObservation(
 }
 
 function intakeStatusLabel(intake: ReportIntake): string {
-  switch (intake.status) {
-    case "pending_review":
-      return "Needs review";
-    case "confirmed":
-      return "Confirmed";
-    default:
-      return "Could not extract";
-  }
+  return intake.report_voided_at ? t.statuses.voided : codeLabel(t.statuses, intake.status);
 }
 
 function extractionMethodLabel(method: ReportIntake["extraction_method"]): string {
-  switch (method) {
-    case "digital_pdf": return "Digital PDF text";
-    case "ocr_image": return "Image OCR";
-    case "ocr_pdf": return "Scanned PDF OCR";
-    case "mixed_pdf": return "Digital text + scanned PDF OCR";
-  }
+  return codeLabel(t.methods, method);
+}
+
+// Puts a review first in the list, and links it from the voided review it came from.
+function withReview(intakes: ReportIntake[], detail: ReportIntake): ReportIntake[] {
+  return [
+    detail,
+    ...intakes
+      .filter((intake) => intake.id !== detail.id)
+      .map((intake) =>
+        intake.id === detail.previous_intake_id
+          ? { ...intake, next_intake_id: detail.id }
+          : intake,
+      ),
+  ];
+}
+
+// The report date has no time, so it is shown as written instead of shifted to the
+// browser's timezone.
+function reportDate(value: string): string {
+  return formatDate(`${value.slice(0, 10)}T00:00:00`);
 }
 
 export default function ReportsPage() {
@@ -153,9 +166,13 @@ export default function ReportsPage() {
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [voidSaving, setVoidSaving] = useState(false);
+  const [reReviewSaving, setReReviewSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  // The voided report someone chose to review again on another page.
+  const requestedReportIdRef = useRef<string | null>(null);
   const selectionContextRef = useRef<SelectionContext>({
     personId: null,
     intakeId: null,
@@ -209,9 +226,9 @@ export default function ReportsPage() {
         if (cancelled) {
           return;
         }
-        const requestedPersonId = new URLSearchParams(
-          window.location.search,
-        ).get("person_id");
+        const query = new URLSearchParams(window.location.search);
+        const requestedPersonId = query.get("person_id");
+        requestedReportIdRef.current = query.get("report_id");
         const person =
           rows.find((candidate) => candidate.id === requestedPersonId) ??
           rows.find((candidate) => candidate.is_default) ??
@@ -228,7 +245,7 @@ export default function ReportsPage() {
           setPersons([]);
           setSelectionContext(null, null);
           setSelectedPersonId(null);
-          setError("Sign in to review health reports.");
+          setError(t.signIn);
         }
       })
       .finally(() => {
@@ -258,11 +275,19 @@ export default function ReportsPage() {
         }
         setIntakes(rows);
         const currentIntakeId = selectionContextRef.current.intakeId;
+        const requestedReportId = requestedReportIdRef.current;
+        requestedReportIdRef.current = null;
+        const requestedIntake = requestedReportId
+          ? rows.find((intake) => intake.report_id === requestedReportId)
+          : undefined;
+        if (requestedReportId && !requestedIntake) {
+          setMessage(t.reReview.noUpload);
+        }
         const nextIntakeId = rows.some(
           (intake) => intake.id === currentIntakeId,
         )
           ? currentIntakeId
-          : (rows[0]?.id ?? null);
+          : (requestedIntake?.id ?? rows[0]?.id ?? null);
         if (nextIntakeId !== currentIntakeId) {
           setSelectionContext(requestPersonId, nextIntakeId);
           setSelectedIntakeId(nextIntakeId);
@@ -280,11 +305,7 @@ export default function ReportsPage() {
           !cancelled &&
           selectionContextRef.current.personId === requestPersonId
         ) {
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "Could not load report intakes.",
-          );
+          setError(errorText(reason, t.loadFailed));
           setIntakes([]);
           setSelectionContext(requestPersonId, null);
           setSelectedIntakeId(null);
@@ -321,7 +342,7 @@ export default function ReportsPage() {
           return;
         }
         showReviewDetail(detail);
-        if (detail.status === "confirmed" && detail.report_id) {
+        if (detail.status === "confirmed" && detail.report_id && !detail.report_voided_at) {
           api
             .healthReport(requestPersonId, detail.report_id)
             .then((report) => {
@@ -338,11 +359,7 @@ export default function ReportsPage() {
       })
       .catch((reason) => {
         if (!cancelled && isCurrentSelection(requestContext)) {
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "Could not load the report review.",
-          );
+          setError(errorText(reason, t.reviewLoadFailed));
           setSelectedIntake(null);
           setLoadedDetailId(requestIntakeId);
         }
@@ -427,7 +444,7 @@ export default function ReportsPage() {
       !requestFile ||
       requestContext.personId !== requestPersonId
     ) {
-      setError("Choose a PDF, JPEG, or PNG report file first.");
+      setError(t.fileRequired);
       return;
     }
     if (retryIntakeId && (
@@ -451,45 +468,109 @@ export default function ReportsPage() {
       if (fileInput) {
         fileInput.value = "";
       }
-      setIntakes((current) => [
-        detail,
-        ...current.filter((intake) => intake.id !== detail.id),
-      ]);
-      setSelectionContext(requestPersonId, detail.id);
-      setSelectedIntakeId(detail.id);
-      // Retry and duplicate uploads preserve the ID, so the selection effect
-      // will not run again. Hydrate from the server response immediately.
-      showReviewDetail(detail);
       setMessage(
         detail.status === "pending_review"
-          ? "Report extracted. Review every candidate before confirming."
+          ? detail.previous_intake_id
+            ? reReviewMessage(detail, t.reReview.uploaded)
+            : t.extracted
           : detail.status === "confirmed"
-            ? "This report is already confirmed. Its reviewed values were preserved."
-            : (detail.error_message ?? "The report could not be extracted."),
+            ? t.alreadyConfirmed
+            : intakeError(detail),
       );
-      if (detail.status === "confirmed" && detail.report_id) {
+      // Retry and duplicate uploads preserve the ID, so the selection effect
+      // will not run again. Hydrate from the server response immediately.
+      openReview(requestPersonId, detail);
+      if (detail.status === "confirmed" && detail.report_id && !detail.report_voided_at) {
         const loadedContext = { ...selectionContextRef.current };
         try {
           const report = await api.healthReport(requestPersonId, detail.report_id);
           if (isCurrentSelection(loadedContext)) setConfirmedReport(report);
         } catch {
           if (isCurrentSelection(loadedContext)) {
-            setError("The confirmed report could not be loaded. Reload this page to retry.");
+            setError(t.confirmedLoadFailed);
           }
         }
       }
     } catch (reason) {
       if (isCurrentSelection(requestContext)) {
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "Could not upload the report.",
-        );
+        setError(errorText(reason, t.uploadFailed));
       }
     } finally {
       if (isCurrentSelection(requestContext)) {
         setUploading(false);
       }
+    }
+  }
+
+  function openReview(personId: string, detail: ReportIntakeDetail) {
+    setIntakes((current) => withReview(current, detail));
+    setSelectionContext(personId, detail.id);
+    setSelectedIntakeId(detail.id);
+    showReviewDetail(detail);
+  }
+
+  function reReviewMessage(detail: ReportIntakeDetail, started: string): string {
+    if (intakes.some((intake) => intake.id === detail.id)) {
+      return t.reReview.alreadyOpen;
+    }
+    return detail.error_message
+      ? t.reReview.unreadable(intakeError(detail))
+      : started;
+  }
+
+  async function changeReReview(change: "start" | "abandon") {
+    const requestPersonId = selectedPersonId;
+    const requestIntakeId = selectedIntake?.id;
+    const requestContext = { ...selectionContextRef.current };
+    if (
+      reReviewSaving ||
+      !requestPersonId ||
+      !requestIntakeId ||
+      requestContext.personId !== requestPersonId ||
+      requestContext.intakeId !== requestIntakeId
+    ) {
+      return;
+    }
+    setReReviewSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const send =
+        change === "start" ? api.reviewReportAgain : api.abandonReportReReview;
+      const detail = await send(requestPersonId, requestIntakeId);
+      if (selectionContextRef.current.personId !== requestPersonId) {
+        return;
+      }
+      if (change === "abandon") {
+        setIntakes((current) =>
+          current
+            .filter((intake) => intake.id !== requestIntakeId)
+            .map((intake) => (intake.id === detail.id ? detail : intake)),
+        );
+      }
+      if (!isCurrentSelection(requestContext)) {
+        return;
+      }
+      if (change === "start") {
+        setMessage(reReviewMessage(detail, t.reReview.started));
+        openReview(requestPersonId, detail);
+      } else {
+        setMessage(t.reReview.abandoned);
+        setSelectionContext(requestPersonId, detail.id);
+        setSelectedIntakeId(detail.id);
+        showReviewDetail(detail);
+      }
+    } catch (reason) {
+      if (isCurrentSelection(requestContext)) {
+        setError(
+          errorText(
+            reason,
+            change === "start" ? t.reReview.startFailed : t.reReview.abandonFailed,
+          ),
+        );
+      }
+    } finally {
+      setReReviewSaving(false);
     }
   }
 
@@ -505,11 +586,11 @@ export default function ReportsPage() {
       return;
     }
     if (!sourceName.trim()) {
-      setError("Enter the report source before saving.");
+      setError(t.sourceRequired);
       return;
     }
     if (!reportedAt) {
-      setError("Enter the report date before saving.");
+      setError(t.dateRequired);
       return;
     }
     const requestPersonId = selectedPersonId;
@@ -535,17 +616,11 @@ export default function ReportsPage() {
       setIntakes((current) =>
         current.map((intake) => (intake.id === detail.id ? detail : intake)),
       );
-      setMessage(
-        "Review changes saved. Confirm only when every value is correct.",
-      );
+      setMessage(t.saved);
       setDirty(false);
     } catch (reason) {
       if (isCurrentSelection(requestContext)) {
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "Could not save the review.",
-        );
+        setError(errorText(reason, t.saveFailed));
       }
     } finally {
       if (isCurrentSelection(requestContext)) {
@@ -582,8 +657,12 @@ export default function ReportsPage() {
       setIntakes((current) =>
         current.map((intake) => (intake.id === detail.id ? detail : intake)),
       );
-      setMessage("Report confirmed and added to Health History.");
-      if (detail.report_id) {
+      setMessage(
+        detail.report_voided_at
+          ? t.skippedMatching
+          : t.confirmed,
+      );
+      if (detail.report_id && !detail.report_voided_at) {
         try {
           const report = await api.healthReport(requestPersonId, detail.report_id);
           if (isCurrentSelection(requestContext)) {
@@ -591,17 +670,13 @@ export default function ReportsPage() {
           }
         } catch {
           if (isCurrentSelection(requestContext)) {
-            setError("Report confirmed, but its details could not be loaded. Reload this page to retry.");
+            setError(t.confirmedDetailFailed);
           }
         }
       }
     } catch (reason) {
       if (isCurrentSelection(requestContext)) {
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "Could not confirm the report.",
-        );
+        setError(errorText(reason, t.confirmFailed));
       }
     } finally {
       if (isCurrentSelection(requestContext)) {
@@ -610,10 +685,129 @@ export default function ReportsPage() {
     }
   }
 
+  async function setReportVoided(voided: boolean) {
+    const requestPersonId = selectedPersonId;
+    const reportId = selectedIntake?.report_id;
+    const requestIntakeId = selectedIntake?.id;
+    const requestContext = { ...selectionContextRef.current };
+    if (
+      voidSaving ||
+      !requestPersonId ||
+      !requestIntakeId ||
+      !reportId ||
+      requestContext.personId !== requestPersonId ||
+      requestContext.intakeId !== requestIntakeId
+    ) {
+      return;
+    }
+    setVoidSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const change = voided ? api.voidRecord : api.restoreRecord;
+      const state = await change(requestPersonId, "reports", reportId);
+      if (selectionContextRef.current.personId === requestPersonId) {
+        // Two files with the same results share one report, so update both.
+        setIntakes((current) =>
+          current.map((intake) =>
+            intake.report_id === reportId
+              ? { ...intake, report_voided_at: state.voided_at }
+              : intake,
+          ),
+        );
+      }
+      if (!isCurrentSelection(requestContext)) {
+        return;
+      }
+      setSelectedIntake((current) =>
+        current ? { ...current, report_voided_at: state.voided_at } : current,
+      );
+      setMessage(
+        voided
+          ? t.voidedMessage
+          : t.restoredMessage,
+      );
+      if (!voided && !confirmedReport) {
+        const report = await api.healthReport(requestPersonId, reportId);
+        if (isCurrentSelection(requestContext)) {
+          setConfirmedReport(report);
+        }
+      }
+    } catch (reason) {
+      if (isCurrentSelection(requestContext)) {
+        setError(errorText(reason, t.voidFailed(voided)));
+      }
+    } finally {
+      setVoidSaving(false);
+    }
+  }
+
+  // Opens the review before or after this one when the same file was reviewed again.
+  function renderReviewLinks(intake: ReportIntake) {
+    const { previous_intake_id: previous, next_intake_id: next } = intake;
+    return previous || next ? (
+      <div className="report-review-actions">
+        {previous ? (
+          <button
+            className="secondary"
+            type="button"
+            onClick={() => selectIntake(previous)}
+            data-testid="previous-review-button"
+          >
+            {t.reReview.previous}
+          </button>
+        ) : null}
+        {next ? (
+          <button
+            className="secondary"
+            type="button"
+            onClick={() => selectIntake(next)}
+            data-testid="next-review-button"
+          >
+            {t.reReview.next}
+          </button>
+        ) : null}
+      </div>
+    ) : null;
+  }
+
+  function renderStartReReview(intake: ReportIntake) {
+    if (!intake.report_voided_at || intake.next_intake_id) {
+      return null;
+    }
+    const otherActive = intakes.some(
+      (other) =>
+        other.file_sha256 === intake.file_sha256 &&
+        other.status === "confirmed" &&
+        !other.report_voided_at,
+    );
+    return otherActive ? (
+      <p className="muted" data-testid="re-review-unavailable">
+        {t.reReview.otherActive}
+      </p>
+    ) : (
+      <>
+        <p className="muted">{t.reReview.startHelp}</p>
+        <div className="report-review-actions">
+          <button
+            type="button"
+            disabled={reReviewSaving}
+            onClick={() => void changeReReview("start")}
+            data-testid="start-re-review-button"
+          >
+            {reReviewSaving ? t.reReview.starting : t.reReview.start}
+          </button>
+        </div>
+      </>
+    );
+  }
+
   function renderIntakeCard(intake: ReportIntake) {
     return (
       <li
-        className={`report-intake-card report-intake-${intake.status}`}
+        className={`report-intake-card report-intake-${
+          intake.report_voided_at ? "voided" : intake.status
+        }`}
         key={intake.id}
         data-testid="report-intake-card"
         data-intake-id={intake.id}
@@ -634,17 +828,17 @@ export default function ReportsPage() {
         <p>
           {extractionMethodLabel(intake.extraction_method)}
           {intake.reported_at
-            ? ` · ${dateInputValue(intake.reported_at)}`
-            : " · Report date needed"}
+            ? ` · ${reportDate(intake.reported_at)}`
+            : ` · ${t.dateNeeded}`}
         </p>
         {intake.status === "failed" && intake.error_message ? (
           <p className="error" data-testid="report-intake-failure">
-            {intake.error_message}
+            {intakeError(intake)}
           </p>
         ) : null}
         {intake.status === "confirmed" && intake.report_id ? (
           <p className="confirmed-report-reference">
-            HealthReport <code>{intake.report_id}</code>
+            {t.reportId} <code>{intake.report_id}</code>
           </p>
         ) : null}
       </li>
@@ -655,13 +849,11 @@ export default function ReportsPage() {
     <main>
       <header>
         <Link className="back-link" href="/">
-          Back to Today
+          {strings.app.backToToday}
         </Link>
-        <h1>Report Intake &amp; Review</h1>
+        <h1>{t.title}</h1>
         <p className="lede">
-          Upload a synthetic health report, inspect the extracted candidates,
-          correct them, and explicitly confirm the final report. This screen
-          does not diagnose or recommend care.
+          {t.lede}
         </p>
       </header>
 
@@ -681,12 +873,12 @@ export default function ReportsPage() {
       ) : null}
 
       {authLoading ? (
-        <p data-testid="report-intake-loading">Loading Report Intake&hellip;</p>
+        <p data-testid="report-intake-loading">{t.loading}</p>
       ) : session && selectedPerson ? (
         <section className="reports-page" data-testid="reports-page">
           <div className="reports-toolbar">
             <label>
-              Person
+              {strings.common.person}
               <select
                 value={selectedPerson.id}
                 onChange={(event) => selectPerson(event.target.value)}
@@ -694,7 +886,7 @@ export default function ReportsPage() {
               >
                 {persons.map((person) => (
                   <option key={person.id} value={person.id}>
-                    {person.display_name} ({person.relationship})
+                    {personOption(person)}
                   </option>
                 ))}
               </select>
@@ -702,18 +894,13 @@ export default function ReportsPage() {
           </div>
 
           <article className="card report-upload-card">
-            <h2>Upload a health report</h2>
-            <p className="muted">
-              Supported files: PDF, JPEG, and PNG, up to 10 MB. PDF reports are
-              limited to 10 pages and 30 seconds of processing. Scanned pages use
-              local OCR tools; unavailable tools or unreadable pages show a failure.
-              Temporary OCR images are deleted after processing. Raw uploads are not saved.
-            </p>
+            <h2>{t.uploadTitle}</h2>
+            <p className="muted">{t.uploadHelp}</p>
             <form
               onSubmit={uploadReport}
               data-testid="report-intake-upload-form"
             >
-              <label htmlFor="report-file">Report file</label>
+              <label htmlFor="report-file">{t.file}</label>
               <input
                 id="report-file"
                 type="file"
@@ -728,23 +915,19 @@ export default function ReportsPage() {
                 disabled={uploading || !selectedFile}
                 data-testid="report-upload-button"
               >
-                {uploading ? "Extracting report…" : "Upload and extract"}
+                {uploading ? t.uploading : t.upload}
               </button>
             </form>
             {selectedIntake?.status === "failed" ? (
               <div data-testid="report-retry-section">
-                <p>
-                  To retry <strong>{selectedIntake.source_filename}</strong>, choose
-                  the original file above, then retry after resolving the failure.
-                  A successful retry still requires your review and confirmation.
-                </p>
+                <p>{t.retryHelp(selectedIntake.source_filename)}</p>
                 <button
                   type="button"
                   disabled={uploading || !selectedFile}
                   onClick={() => void extractReport(selectedIntake.id)}
                   data-testid="report-retry-button"
                 >
-                  {uploading ? "Retrying report…" : "Retry this failed report"}
+                  {uploading ? t.retrying : t.retry}
                 </button>
               </div>
             ) : null}
@@ -753,14 +936,14 @@ export default function ReportsPage() {
           <section className="card" data-testid="report-intake-list-section">
             <div className="report-section-heading">
               <div>
-                <span className="pill">Persistent intake</span>
-                <h2>Reports for {selectedPerson.display_name}</h2>
+                <span className="pill">{t.listPill}</span>
+                <h2>{t.listTitle(selectedPerson.display_name)}</h2>
               </div>
-              {intakesLoading ? <span className="muted">Loading…</span> : null}
+              {intakesLoading ? <span className="muted">{strings.common.loading}</span> : null}
             </div>
             {intakes.length === 0 && !intakesLoading ? (
               <p className="history-empty" data-testid="report-intake-empty">
-                No report files have been uploaded for this Person yet.
+                {t.empty}
               </p>
             ) : (
               <ul className="report-intake-list">
@@ -770,7 +953,7 @@ export default function ReportsPage() {
           </section>
 
           {detailLoading ? (
-            <p data-testid="report-review-loading">Loading review…</p>
+            <p data-testid="report-review-loading">{t.reviewLoading}</p>
           ) : null}
           {selectedIntake && selectedIntake.status === "pending_review" ? (
             <section
@@ -779,20 +962,27 @@ export default function ReportsPage() {
             >
               <div className="report-section-heading">
                 <div>
-                  <span className="pill">Human review required</span>
-                  <h2>Review extracted candidates</h2>
+                  <span className="pill">{t.reviewPill}</span>
+                  <h2>{t.reviewTitle}</h2>
                 </div>
                 <span className="muted">
                   {extractionMethodLabel(selectedIntake.extraction_method)}
                 </span>
               </div>
               <p className="review-warning" data-testid="report-review-warning">
-                Extraction is a draft and may omit results. Compare every page
-                with the source document; only recognized numeric lab labels are
-                accepted from OCR. Correct every candidate before saving and confirming. No report is added
-                to Health History until you confirm it. Image results may still be
-                omitted when the same page also contains recognized text results.
+                {t.reviewWarning}
               </p>
+              {selectedIntake.previous_intake_id ? (
+                <div data-testid="re-review-note">
+                  <p>{t.reReview.note}</p>
+                  {selectedIntake.error_message ? (
+                    <p className="review-warning" data-testid="re-review-unreadable">
+                      {t.reReview.unreadable(intakeError(selectedIntake))}
+                    </p>
+                  ) : null}
+                  {renderReviewLinks(selectedIntake)}
+                </div>
+              ) : null}
               {repeatedNotices.length > 0 ? (
                 <ul className="review-warning" data-testid="report-repeat-warning">
                   {repeatedNotices.map((notice) => <li key={notice}>{notice}</li>)}
@@ -801,7 +991,7 @@ export default function ReportsPage() {
               <form onSubmit={saveReview} data-testid="report-review-form">
                 <div className="report-review-meta">
                   <label>
-                    Source name
+                    {t.sourceName}
                     <input
                       value={sourceName}
                       onChange={(event) => {
@@ -812,7 +1002,7 @@ export default function ReportsPage() {
                     />
                   </label>
                   <label>
-                    Report date
+                    {t.reportDate}
                     <input
                       type="date"
                       value={reportedAt}
@@ -831,14 +1021,14 @@ export default function ReportsPage() {
                   >
                     <thead>
                       <tr>
-                        <th>Code / name</th>
-                        <th>Numeric value</th>
-                        <th>Text value</th>
-                        <th>Unit</th>
-                        <th>Reference shown in source</th>
-                        <th>Observed date</th>
-                        <th>Provenance</th>
-                        <th aria-label="Actions" />
+                        <th>{t.columns.name}</th>
+                        <th>{t.columns.numeric}</th>
+                        <th>{t.columns.text}</th>
+                        <th>{t.columns.unit}</th>
+                        <th>{t.columns.reference}</th>
+                        <th>{t.columns.date}</th>
+                        <th>{t.columns.provenance}</th>
+                        <th aria-label={t.columns.actions} />
                       </tr>
                     </thead>
                     <tbody>
@@ -850,7 +1040,7 @@ export default function ReportsPage() {
                         >
                           <td>
                             <label>
-                              <span className="sr-only">Observation code</span>
+                              <span className="sr-only">{t.codeField}</span>
                               <input
                                 value={observation.code}
                                 onChange={(event) =>
@@ -864,9 +1054,7 @@ export default function ReportsPage() {
                               />
                             </label>
                             <label>
-                              <span className="sr-only">
-                                Observation display name
-                              </span>
+                              <span className="sr-only">{t.nameField}</span>
                               <input
                                 value={observation.display_name}
                                 onChange={(event) =>
@@ -949,16 +1137,12 @@ export default function ReportsPage() {
                             />
                           </td>
                           <td className="report-provenance">
-                            <span>{observation.parser_provenance}</span>
+                            <span>{provenanceText(observation.parser_provenance)}</span>
                             {observation.parser_confidence === null ? (
-                              <small>No OCR confidence</small>
+                              <small>{t.noConfidence}</small>
                             ) : (
                               <small>
-                                OCR confidence{" "}
-                                {(observation.parser_confidence * 100).toFixed(
-                                  1,
-                                )}
-                                %
+                                {t.confidence((observation.parser_confidence * 100).toFixed(1))}
                               </small>
                             )}
                           </td>
@@ -977,7 +1161,7 @@ export default function ReportsPage() {
                               }}
                               data-testid="report-candidate-delete"
                             >
-                              Remove
+                              {t.remove}
                             </button>
                           </td>
                         </tr>
@@ -998,30 +1182,46 @@ export default function ReportsPage() {
                     }}
                     data-testid="report-candidate-add"
                   >
-                    Add observation
+                    {t.add}
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
                     data-testid="report-review-save"
                   >
-                    {saving ? "Saving review…" : "Save review"}
+                    {saving ? t.saving : t.save}
                   </button>
                   <button
                     type="button"
-                    disabled={confirming || dirty}
+                    disabled={confirming || dirty || reReviewSaving}
                     onClick={() => void confirmReview()}
                     data-testid="report-review-confirm"
                   >
-                    {confirming ? "Confirming…" : "Confirm reviewed report"}
+                    {confirming ? t.confirming : t.confirm}
                   </button>
                 </div>
                 {dirty ? (
                   <p className="muted" data-testid="report-review-unsaved">
-                    Save your review changes before confirming.
+                    {t.unsaved}
                   </p>
                 ) : null}
               </form>
+              {selectedIntake.previous_intake_id ? (
+                <>
+                  <p className="muted">{t.reReview.abandonHelp}</p>
+                  <div className="report-review-actions">
+                    <button
+                      className="secondary"
+                      type="button"
+                      disabled={reReviewSaving || saving || confirming}
+                      onClick={() => void changeReReview("abandon")}
+                      data-testid="abandon-re-review-button"
+                    >
+                      {reReviewSaving ? t.reReview.abandoning : t.reReview.abandon}
+                    </button>
+                  </div>
+                </>
+              ) : null}
             </section>
           ) : null}
 
@@ -1030,44 +1230,67 @@ export default function ReportsPage() {
               className="card confirmed-report-card"
               data-testid="confirmed-health-report"
             >
-              <span className="pill">Canonical HealthReport confirmed</span>
-              <h2>Health History now includes this report</h2>
+              <span className="pill">
+                {selectedIntake.report_voided_at ? t.statuses.voided : t.confirmedPill}
+              </span>
+              <h2>
+                {selectedIntake.report_voided_at ? t.voidedTitle : t.confirmedTitle}
+              </h2>
               <p>
-                This intake created HealthReport{" "}
-                <code>{selectedIntake.report_id}</code> using schema{" "}
-                <code>healthy.health-report.v1</code>.
+                {t.created}
+                <code>{selectedIntake.report_id}</code>
+                <br />
+                {t.schema}
+                <code>healthy.health-report.v1</code>
               </p>
-              <p>
-                Source: <strong>{selectedIntake.source_name}</strong>
-              </p>
-              {confirmedReport ? (
+              <p>{strings.common.source(selectedIntake.source_name)}</p>
+              {confirmedReport || selectedIntake.report_voided_at ? (
                 <ul className="confirmed-observations">
-                  {confirmedReport.observations.map((observation) => (
+                  {(confirmedReport ?? selectedIntake).observations.map((observation) => (
                     <li key={observation.id}>
-                      <strong>{observation.display_name}</strong>:{" "}
-                      {observation.value_numeric ?? observation.value_text}
+                      <strong>{observation.display_name}</strong>：
+                      {observation.value_numeric === null
+                        ? observation.value_text
+                        : formatNumber(observation.value_numeric)}
                       {observation.unit ? ` ${observation.unit}` : ""}
                       {observation.reference_range
-                        ? ` · Reference ${observation.reference_range}`
+                        ? ` · ${t.reference(observation.reference_range)}`
                         : ""}
                     </li>
                   ))}
                 </ul>
               ) : null}
-              <Link
-                className="history-link"
-                href={`/history?person_id=${encodeURIComponent(selectedPerson.id)}`}
-                data-testid="confirmed-report-history-link"
-              >
-                View this report in Health History
-              </Link>
+              {selectedIntake.report_voided_at ? null : (
+                <Link
+                  className="history-link"
+                  href={`/history?person_id=${encodeURIComponent(selectedPerson.id)}`}
+                  data-testid="confirmed-report-history-link"
+                >
+                  {t.openHistory}
+                </Link>
+              )}
+              {renderReviewLinks(selectedIntake)}
+              {renderStartReReview(selectedIntake)}
+              <div className="report-review-actions">
+                <button
+                  className="secondary"
+                  type="button"
+                  disabled={voidSaving}
+                  onClick={() => void setReportVoided(!selectedIntake.report_voided_at)}
+                  data-testid={
+                    selectedIntake.report_voided_at
+                      ? "restore-report-button"
+                      : "void-report-button"
+                  }
+                >
+                  {selectedIntake.report_voided_at ? t.restore : t.void}
+                </button>
+              </div>
             </section>
           ) : null}
         </section>
       ) : !error ? (
-        <p data-testid="report-intake-no-person">
-          No Person is available for Report Intake.
-        </p>
+        <p data-testid="report-intake-no-person">{t.noPerson}</p>
       ) : null}
     </main>
   );

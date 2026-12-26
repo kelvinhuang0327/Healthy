@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   api,
+  errorText,
   type ActionRecommendations,
   type AssistantToday,
   type DueHealthActionReminder,
@@ -19,7 +20,10 @@ import {
   type SymptomLog,
   type VoidedRecords,
 } from "../../lib/api";
+import { strings } from "../../lib/strings.ts";
 import type { VoidableRecord } from "../voided-records";
+
+const t = strings.home;
 
 // The one place that reads the home page's records. Every tab shows what this hook
 // loaded, so opening another tab sends no request.
@@ -117,7 +121,7 @@ export function useHomeData() {
         setAcceptingRecommendationKeys([]);
         setError("");
       } else {
-        setError("Could not refresh Healthy. Your saved records have not been changed.");
+        setError(t.refreshFailed);
       }
     } finally {
       setAuthLoading(false);
@@ -143,7 +147,7 @@ export function useHomeData() {
           setNotificationCapabilities(null);
           setError("");
         } else {
-          setError("Could not connect to Healthy. Check the server and try again.");
+          setError(t.connectFailed);
         }
       } finally {
         setAuthLoading(false);
@@ -249,11 +253,9 @@ export function useHomeData() {
             setAcceptingRecommendationKeys([]);
             setCompletedPersonLoad(null);
             setFailedPersonLoad(null);
-            setError("Your session has expired. Sign in again to view saved records.");
+            setError(t.sessionExpired);
           } else {
-            setError(
-              "Could not load this person’s records. Your saved data is unchanged; retry when the server is available.",
-            );
+            setError(t.personLoadFailed);
           }
         }
       });
@@ -273,9 +275,7 @@ export function useHomeData() {
       }
     } catch (reason) {
       if (selectedPersonIdRef.current === personId) {
-        setError(
-          reason instanceof Error ? reason.message : "Could not refresh Today",
-        );
+        setError(errorText(reason, t.todayFailed));
       }
     }
   }
@@ -291,9 +291,7 @@ export function useHomeData() {
       }
     } catch (reason) {
       if (selectedPersonIdRef.current === personId) {
-        setError(
-          reason instanceof Error ? reason.message : "Could not refresh reminders",
-        );
+        setError(errorText(reason, t.remindersFailed));
       }
     }
   }
@@ -313,11 +311,7 @@ export function useHomeData() {
       }
     } catch (reason) {
       if (selectedPersonIdRef.current === personId) {
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : "Could not refresh Risk Alerts",
-        );
+        setError(errorText(reason, t.alertsFailed));
       }
     }
   }
@@ -344,9 +338,7 @@ export function useHomeData() {
       }
     } catch (reason) {
       if (selectedPersonIdRef.current === personId) {
-        setError(
-          reason instanceof Error ? reason.message : "Could not refresh health score",
-        );
+        setError(errorText(reason, t.scoreFailed));
       }
     }
   }
@@ -365,7 +357,7 @@ export function useHomeData() {
       formElement.reset();
       await refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Registration failed");
+      setError(errorText(reason, t.registerFailed));
     }
   }
 
@@ -383,7 +375,7 @@ export function useHomeData() {
       formElement.reset();
       await refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Login failed");
+      setError(errorText(reason, t.loginFailed));
     }
   }
 
@@ -400,13 +392,14 @@ export function useHomeData() {
       formElement.reset();
       await refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Person creation failed");
+      setError(errorText(reason, t.personFailed));
     }
   }
 
   async function logout() {
     try {
       await api.logout();
+      window.history.replaceState(null, "", "/");
       selectedPersonIdRef.current = null;
       setSession(null);
       setPersons([]);
@@ -430,7 +423,7 @@ export function useHomeData() {
       setEditingSymptomId(null);
       setError("");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Logout failed");
+      setError(errorText(reason, t.logoutFailed));
     }
   }
   async function refreshRecordSummaries(personId: string) {

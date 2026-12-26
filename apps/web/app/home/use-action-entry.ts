@@ -1,7 +1,8 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { api, type ActionRecommendation } from "../../lib/api";
+import { api, errorText, type ActionRecommendation } from "../../lib/api";
+import { strings } from "../../lib/strings.ts";
 import { acceptedActionIdentityKey, recommendationIdentityKey } from "./helpers";
 import type { HomeData } from "./use-home-data";
 
@@ -44,9 +45,7 @@ export function useActionEntry(data: HomeData) {
       setActionReminders(await loadActionReminders(personId, actions));
       await Promise.all([refreshAssistantToday(), refreshDueReminders()]);
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Action creation failed",
-      );
+      setError(errorText(reason, strings.actions.failed));
     }
   }
 
@@ -63,9 +62,7 @@ export function useActionEntry(data: HomeData) {
       setActionReminders(await loadActionReminders(personId, actions));
       await Promise.all([refreshAssistantToday(), refreshDueReminders()]);
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Action completion failed",
-      );
+      setError(errorText(reason, strings.actions.completeFailed));
     }
   }
 
@@ -88,9 +85,7 @@ export function useActionEntry(data: HomeData) {
       setActionReminders((current) => ({ ...current, [actionId]: reminder }));
       await refreshDueReminders();
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Reminder schedule failed",
-      );
+      setError(errorText(reason, strings.reminders.failed));
     }
   }
 
@@ -105,9 +100,7 @@ export function useActionEntry(data: HomeData) {
       setActionReminders((current) => ({ ...current, [actionId]: null }));
       await refreshDueReminders();
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Reminder removal failed",
-      );
+      setError(errorText(reason, strings.reminders.removeFailed));
     }
   }
 
@@ -125,9 +118,7 @@ export function useActionEntry(data: HomeData) {
       );
       setActionReminders((current) => ({ ...current, [actionId]: reminder }));
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Email reminder update failed",
-      );
+      setError(errorText(reason, strings.reminders.emailFailed));
     }
   }
 
@@ -142,9 +133,7 @@ export function useActionEntry(data: HomeData) {
       setActionReminders((current) => ({ ...current, [actionId]: reminder }));
       await refreshDueReminders();
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Reminder acknowledgement failed",
-      );
+      setError(errorText(reason, strings.reminders.acknowledgeFailed));
     }
   }
 
@@ -161,7 +150,7 @@ export function useActionEntry(data: HomeData) {
     const form = new FormData(event.currentTarget);
     const untilLocal = String(form.get("snooze_until") ?? "");
     if (!untilLocal) {
-      setError("Choose a future time to snooze this reminder.");
+      setError(strings.reminders.snoozeTimeRequired);
       return;
     }
     try {
@@ -173,7 +162,7 @@ export function useActionEntry(data: HomeData) {
       setActionReminders((current) => ({ ...current, [actionId]: reminder }));
       await refreshDueReminders();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Reminder snooze failed");
+      setError(errorText(reason, strings.reminders.snoozeFailed));
     }
   }
 
@@ -208,9 +197,7 @@ export function useActionEntry(data: HomeData) {
       setAssistantToday(today);
       setActionReminders(await loadActionReminders(personId, actions));
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Could not add recommendation to actions",
-      );
+      setError(errorText(reason, strings.today.acceptFailed));
     } finally {
       setAcceptingRecommendationKeys((current) =>
         current.filter((key) => key !== identityKey),
@@ -242,9 +229,7 @@ export function useActionEntry(data: HomeData) {
       formElement.reset();
       await refreshAssistantToday();
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Outcome entry failed",
-      );
+      setError(errorText(reason, strings.outcomes.failed));
     }
   }
 

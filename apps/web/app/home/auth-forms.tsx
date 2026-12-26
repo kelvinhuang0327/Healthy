@@ -1,20 +1,21 @@
+import { strings } from "../../lib/strings.ts";
 import type { HomeData } from "./use-home-data";
 
-export function AuthForms({ home }: {
-  home: HomeData;
-}) {
+const t = strings.auth;
+
+export function AuthForms({ home }: { home: HomeData }) {
   const { login, register } = home;
   return (
-    <section className="grid" aria-label="Authentication">
+    <section className="grid" aria-label={t.label}>
       <article className="card">
-        <h2>Create account</h2>
+        <h2>{t.registerTitle}</h2>
         <form onSubmit={register} data-testid="register-form">
           <label>
-            Email
+            {t.email}
             <input name="email" type="email" autoComplete="email" required />
           </label>
           <label>
-            Password
+            {t.password}
             <input
               name="password"
               type="password"
@@ -24,30 +25,25 @@ export function AuthForms({ home }: {
             />
           </label>
           <label>
-            Your display name
+            {t.displayName}
             <input name="display_name" maxLength={120} required />
           </label>
-          <button type="submit">Register securely</button>
+          <button type="submit">{t.register}</button>
         </form>
       </article>
 
       <article className="card">
-        <h2>Sign in</h2>
+        <h2>{t.loginTitle}</h2>
         <form onSubmit={login} data-testid="login-form">
           <label>
-            Email
+            {t.email}
             <input name="email" type="email" autoComplete="email" required />
           </label>
           <label>
-            Password
-            <input
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
+            {t.password}
+            <input name="password" type="password" autoComplete="current-password" required />
           </label>
-          <button type="submit">Sign in</button>
+          <button type="submit">{t.login}</button>
         </form>
       </article>
     </section>

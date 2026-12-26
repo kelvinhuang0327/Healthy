@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openTab, shownDateTime } from "./home";
 
 const password = "Synthetic-Only-Password-42";
 
@@ -8,14 +9,14 @@ async function register(
   displayName: string,
 ): Promise<void> {
   await page.goto("/");
-  await page.getByTestId("register-form").getByLabel("Email").fill(email);
-  await page.getByTestId("register-form").getByLabel("Password").fill(password);
+  await page.getByTestId("register-form").getByLabel("電子郵件").fill(email);
+  await page.getByTestId("register-form").getByLabel("密碼").fill(password);
   await page
     .getByTestId("register-form")
-    .getByLabel("Your display name")
+    .getByLabel("你的名稱")
     .fill(displayName);
-  await page.getByRole("button", { name: "Register securely" }).click();
-  await expect(page.getByText("Session active")).toBeVisible();
+  await page.getByRole("button", { name: "註冊" }).click();
+  await expect(page.getByText("已登入")).toBeVisible();
 }
 
 function syntheticPdf(lines: string[]): Buffer {
@@ -78,13 +79,13 @@ test("unified Today view aggregates records and shows evidence-linked guidance",
   const todaySection = page.getByTestId("today-section");
   await expect(todaySection.getByTestId("today-latest-metric-empty")).toBeVisible();
   await expect(todaySection.getByTestId("today-symptoms-empty")).toHaveText(
-    "No recent symptoms recorded.",
+    "最近沒有症狀紀錄。",
   );
   await expect(todaySection.getByTestId("today-actions-empty")).toHaveText(
-    "No open or recently completed actions.",
+    "沒有待完成或最近完成的行動。",
   );
   await expect(todaySection.getByTestId("today-outcomes-empty")).toHaveText(
-    "No recent outcomes recorded.",
+    "最近沒有行動結果。",
   );
   const initialAttention = todaySection.getByTestId("daily-attention-item");
   await expect(initialAttention).toHaveCount(1);
@@ -93,177 +94,180 @@ test("unified Today view aggregates records and shows evidence-linked guidance",
     "insufficient_data",
   );
   await expect(todaySection.getByTestId("today-risk-alert-count")).toHaveText(
-    "Active alerts: 0",
+    "目前警示：0 則",
   );
   await expect(todaySection.getByTestId("today-risk-alerts-empty")).toBeVisible();
   await expect(todaySection.getByTestId("today-action-recommendations-empty")).toBeVisible();
   await expect(todaySection.getByTestId("today-risk-alerts-disclaimer")).toContainText(
-    "not a diagnosis",
+    "不是診斷",
   );
 
+  await openTab(page, "紀錄");
   const symptomForm = page.getByTestId("symptom-form");
-  await symptomForm.getByLabel("Symptom").fill("Backdated headache");
+  await symptomForm.getByLabel("症狀").fill("Backdated headache");
   await symptomForm
     .locator('input[name="occurred_at"]')
     .fill(recentSymptomTimestamp);
-  await symptomForm.getByLabel("Severity (1-5)").fill("3");
-  await symptomForm.getByLabel("Duration (minutes, optional)").fill("45");
-  await symptomForm.getByLabel("Note").fill("Worse after screen time.");
-  await symptomForm.getByRole("button", { name: "Save symptom" }).click();
+  await symptomForm.getByLabel("嚴重程度（1 到 5）").fill("3");
+  await symptomForm.getByLabel("持續時間（分鐘，選填）").fill("45");
+  await symptomForm.getByLabel("備註").fill("Worse after screen time.");
+  await symptomForm.getByRole("button", { name: "儲存症狀" }).click();
   await expect(page.getByTestId("symptom-list").getByTestId("symptom-card")).toHaveCount(1);
-  await expect(symptomForm.getByLabel("Note")).toHaveValue("");
+  await expect(symptomForm.getByLabel("備註")).toHaveValue("");
 
-  await symptomForm.getByLabel("Symptom").fill("Backdated headache");
+  await symptomForm.getByLabel("症狀").fill("Backdated headache");
   await symptomForm
     .locator('input[name="occurred_at"]')
     .fill(new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16));
-  await symptomForm.getByLabel("Severity (1-5)").fill("2");
-  await symptomForm.getByRole("button", { name: "Save symptom" }).click();
+  await symptomForm.getByLabel("嚴重程度（1 到 5）").fill("2");
+  await symptomForm.getByRole("button", { name: "儲存症狀" }).click();
   await expect(page.getByTestId("symptom-list").getByTestId("symptom-card")).toHaveCount(2);
 
   const metricForm = page.getByTestId("metric-form");
   await metricForm.locator('input[name="weight_kg"]').fill("90");
   await metricForm.locator('input[name="heart_rate_bpm"]').fill("70");
-  await metricForm.getByRole("button", { name: "Save metric" }).click();
+  await metricForm.getByRole("button", { name: "儲存量測" }).click();
   await expect(page.getByTestId("metric-list").getByTestId("metric-card")).toHaveCount(1);
+  await openTab(page, "今天");
   const latestMetric = todaySection.getByTestId("today-latest-metric");
   await expect(
     latestMetric.getByTestId("today-latest-metric-recorded-at"),
   ).toBeVisible();
-  await expect(latestMetric).toContainText("Heart rate: 70 bpm");
-  await expect(latestMetric).toContainText("Weight: 90 kg");
-  await expect(latestMetric).not.toContainText("Blood pressure");
-  await expect(latestMetric).not.toContainText("Steps:");
-  await expect(latestMetric).not.toContainText("Blood glucose:");
-  await expect(latestMetric).not.toContainText("Sleep duration:");
+  await expect(latestMetric).toContainText("心率：70 次/分");
+  await expect(latestMetric).toContainText("體重：90 公斤");
+  await expect(latestMetric).not.toContainText("血壓");
+  await expect(latestMetric).not.toContainText("步數：");
+  await expect(latestMetric).not.toContainText("血糖：");
+  await expect(latestMetric).not.toContainText("睡眠時間：");
   await expect(todaySection.getByTestId("today-risk-alerts-empty")).toBeVisible();
 
+  await openTab(page, "紀錄");
   const heightProfile = page.getByTestId("height-profile");
-  await heightProfile.getByLabel("Height (cm)").fill("170");
-  await heightProfile.getByRole("button", { name: "Save height" }).click();
-  await expect(page.getByTestId("height-value")).toHaveText("Current height: 170 cm");
+  await heightProfile.getByLabel("身高（公分）").fill("170");
+  await heightProfile.getByRole("button", { name: "儲存身高" }).click();
+  await expect(page.getByTestId("height-value")).toHaveText("目前身高：170 公分");
+  await openTab(page, "今天");
   const riskAlerts = todaySection.getByTestId("today-risk-alert-card");
   await expect(riskAlerts).toHaveCount(1);
-  await expect(riskAlerts.first()).toContainText("BMI_OBESE");
-  await expect(riskAlerts.first()).toContainText("Severity: high");
-  await expect(riskAlerts.first()).toContainText("Evidence: health_metric");
+  await expect(riskAlerts.first()).toContainText("BMI 肥胖");
+  await expect(riskAlerts.first()).toContainText("規則 BMI_OBESE");
+  await expect(riskAlerts.first()).toContainText("等級：高");
+  await expect(riskAlerts.first()).toContainText("依據：量測紀錄");
   const actionRecommendations = todaySection.getByTestId(
     "today-action-recommendation-card",
   );
   await expect(actionRecommendations).toHaveCount(1);
-  await expect(actionRecommendations.first()).toContainText("BMI signal");
+  await expect(actionRecommendations.first()).toContainText("BMI 訊號");
   await expect(actionRecommendations.first()).toContainText(
-    "Review the source record",
+    "請查看原始紀錄",
   );
-  await expect(actionRecommendations.first()).toContainText("Evidence: health_metric");
-  await expect(actionRecommendations.first()).toContainText("not a diagnosis");
+  await expect(actionRecommendations.first()).toContainText("依據：量測紀錄");
+  await expect(actionRecommendations.first()).toContainText("不是診斷");
 
+  await openTab(page, "紀錄");
   await metricForm.locator('input[name="systolic_bp_mm_hg"]').fill("145");
   await metricForm.locator('input[name="diastolic_bp_mm_hg"]').fill("95");
   await metricForm.locator('input[name="heart_rate_bpm"]').fill("72");
   await metricForm.locator('input[name="steps"]').fill("8000");
   await metricForm.locator('input[name="sleep_hours"]').fill("7.5");
   await metricForm.locator('input[name="note"]').fill("Recorded after resting.");
-  await metricForm.getByRole("button", { name: "Save metric" }).click();
+  await metricForm.getByRole("button", { name: "儲存量測" }).click();
   await expect(page.getByTestId("metric-list").getByTestId("metric-card")).toHaveCount(2);
-  await expect(latestMetric).toContainText("Blood pressure: 145/95 mmHg");
-  await expect(latestMetric).toContainText("Heart rate: 72 bpm");
-  await expect(latestMetric).toContainText("Steps: 8000 steps");
-  await expect(latestMetric).toContainText("Sleep duration: 7.5 hours");
+  await openTab(page, "今天");
+  await expect(latestMetric).toContainText("血壓：145/95 mmHg");
+  await expect(latestMetric).toContainText("心率：72 次/分");
+  await expect(latestMetric).toContainText("步數：8,000 步");
+  await expect(latestMetric).toContainText("睡眠時間：7.5 小時");
   await expect(latestMetric).toContainText("Recorded after resting.");
-  await expect(latestMetric).not.toContainText("Weight:");
-  await expect(latestMetric).not.toContainText("Blood glucose:");
+  await expect(latestMetric).not.toContainText("體重：");
+  await expect(latestMetric).not.toContainText("血糖：");
   await expect(riskAlerts).toHaveCount(2);
   await expect(riskAlerts.filter({ hasText: "BP_HIGH" })).toContainText(
-    "Evidence: health_metric",
+    "依據：量測紀錄",
   );
   await expect(actionRecommendations).toHaveCount(2);
-  await expect(actionRecommendations.filter({ hasText: "Blood pressure signal" })).toContainText(
-    "Source Risk Alert: BP_HIGH",
+  await expect(actionRecommendations.filter({ hasText: "血壓訊號" })).toContainText(
+    "來源警示：血壓偏高（BP_HIGH）",
   );
 
+  await openTab(page, "行動");
   const actionForm = page.getByTestId("action-form");
   const dueAtLocal = await page.evaluate(() => {
     const date = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     const pad = (value: number) => String(value).padStart(2, "0");
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
   });
-  const expectedDueAt = await page.evaluate(
-    (value) => new Date(value).toLocaleString(),
-    dueAtLocal,
-  );
-  await actionForm.getByLabel("Title").fill("Evening walk");
-  await actionForm.getByRole("button", { name: "Create action" }).click();
+  const expectedDueAt = await shownDateTime(page, dueAtLocal);
+  await actionForm.getByLabel("標題").fill("Evening walk");
+  await actionForm.getByRole("button", { name: "新增行動" }).click();
   const actionList = page.getByTestId("action-list");
   await expect(actionList.getByTestId("action-card")).toHaveCount(1);
   const completedCard = actionList.getByTestId("action-card").filter({
     hasText: "Evening walk",
   });
-  await completedCard.getByRole("button", { name: "Complete action" }).click();
-  await expect(completedCard).toContainText("Status: done");
+  await completedCard.getByRole("button", { name: "完成這個行動" }).click();
+  await expect(completedCard).toContainText("狀態：已完成");
   const completedAt = await completedCard.getAttribute("data-completed-at");
   expect(completedAt).toBeTruthy();
-  const expectedCompletedAt = await page.evaluate(
-    (value) => new Date(value).toLocaleString(),
-    completedAt as string,
-  );
+  const expectedCompletedAt = await shownDateTime(page, completedAt as string);
 
-  await actionForm.getByLabel("Title").fill("Track blood pressure");
+  await actionForm.getByLabel("標題").fill("Track blood pressure");
   await actionForm.locator('input[name="due_at"]').fill(dueAtLocal);
-  await actionForm.getByRole("button", { name: "Create action" }).click();
+  await actionForm.getByRole("button", { name: "新增行動" }).click();
   await expect(actionList.getByTestId("action-card")).toHaveCount(2);
 
-  await actionForm.getByLabel("Title").fill("Unscheduled action");
-  await actionForm.getByRole("button", { name: "Create action" }).click();
+  await actionForm.getByLabel("標題").fill("Unscheduled action");
+  await actionForm.getByRole("button", { name: "新增行動" }).click();
   await expect(actionList.getByTestId("action-card")).toHaveCount(3);
 
   const outcomeForm = page.getByTestId("outcome-form");
   await expect(outcomeForm).toBeVisible();
-  await outcomeForm.getByLabel("Note").fill("Felt noticeably better.");
-  await outcomeForm.getByRole("button", { name: "Save outcome" }).click();
+  await outcomeForm.getByLabel("備註").fill("Felt noticeably better.");
+  await outcomeForm.getByRole("button", { name: "儲存結果" }).click();
 
+  await openTab(page, "今天");
   await expect(todaySection.getByTestId("today-symptoms-empty")).toHaveCount(0);
   const todaySymptomCards = todaySection.getByTestId("today-symptom-card");
   await expect(todaySymptomCards).toHaveCount(2);
   await expect(todaySymptomCards.first()).toContainText("Backdated headache");
-  await expect(todaySymptomCards.first()).toContainText("Severity: 3/5");
-  await expect(todaySymptomCards.first()).toContainText("Duration: 45 minutes");
-  await expect(todaySymptomCards.first()).toContainText("Note: Worse after screen time.");
-  await expect(todaySymptomCards.first()).toContainText(/\d{1,2}\/\d{1,2}\/\d{4}/);
+  await expect(todaySymptomCards.first()).toContainText("嚴重程度 3/5");
+  await expect(todaySymptomCards.first()).toContainText("持續 45 分鐘");
+  await expect(todaySymptomCards.first()).toContainText("備註：Worse after screen time.");
+  await expect(todaySymptomCards.first()).toContainText(/\d{4}\/\d{1,2}\/\d{1,2}/);
   await expect(todaySymptomCards.nth(1)).toContainText("Backdated headache");
-  await expect(todaySymptomCards.nth(1)).toContainText("Severity: 2/5");
-  await expect(todaySymptomCards.nth(1)).not.toContainText("Duration:");
-  await expect(todaySymptomCards.nth(1)).not.toContainText("Note:");
-  await expect(todaySymptomCards.nth(1)).toContainText(/\d{1,2}\/\d{1,2}\/\d{4}/);
+  await expect(todaySymptomCards.nth(1)).toContainText("嚴重程度 2/5");
+  await expect(todaySymptomCards.nth(1)).not.toContainText("持續");
+  await expect(todaySymptomCards.nth(1)).not.toContainText("備註：");
+  await expect(todaySymptomCards.nth(1)).toContainText(/\d{4}\/\d{1,2}\/\d{1,2}/);
   await expect(todaySection.getByTestId("today-action-card")).toHaveCount(3);
   const completedTodayAction = todaySection
     .getByTestId("today-action-card")
     .filter({ hasText: "Evening walk" });
   await expect(completedTodayAction).toContainText(
-    `Completed ${expectedCompletedAt}`,
+    `${expectedCompletedAt} 完成`,
   );
-  await expect(completedTodayAction).not.toContainText("Due ");
+  await expect(completedTodayAction).not.toContainText("期限");
   const dueTodayAction = todaySection
     .getByTestId("today-action-card")
     .filter({ hasText: "Track blood pressure" });
-  await expect(dueTodayAction).toContainText(`Due ${expectedDueAt}`);
-  await expect(dueTodayAction).not.toContainText("Completed ");
+  await expect(dueTodayAction).toContainText(`期限 ${expectedDueAt}`);
+  await expect(dueTodayAction).not.toContainText(" 完成");
   const unscheduledTodayAction = todaySection
     .getByTestId("today-action-card")
     .filter({ hasText: "Unscheduled action" });
-  await expect(unscheduledTodayAction).toContainText("Unscheduled action · todo");
-  await expect(unscheduledTodayAction).not.toContainText("Due ");
-  await expect(unscheduledTodayAction).not.toContainText("Completed ");
+  await expect(unscheduledTodayAction).toContainText("Unscheduled action · 待完成");
+  await expect(unscheduledTodayAction).not.toContainText("期限");
+  await expect(unscheduledTodayAction).not.toContainText(" 完成");
   const todayActionText = await todaySection.getByTestId("today-action-list").innerText();
-  expect(todayActionText).toContain("done");
-  expect(todayActionText).toContain("todo");
+  expect(todayActionText).toContain("已完成");
+  expect(todayActionText).toContain("待完成");
   await expect(todaySection.getByTestId("today-actions-empty")).toHaveCount(0);
   await expect(todaySection.getByTestId("today-outcomes-empty")).toHaveCount(0);
   await expect(todaySection.getByTestId("today-outcome-card")).toHaveCount(1);
   const outcomeCard = todaySection.getByTestId("today-outcome-card").first();
-  await expect(outcomeCard).toContainText("Action: Evening walk");
+  await expect(outcomeCard).toContainText("行動：Evening walk");
   await expect(outcomeCard).toContainText("Felt noticeably better.");
-  await expect(outcomeCard).toContainText(/\d{1,2}\/\d{1,2}\/\d{4}/);
+  await expect(outcomeCard).toContainText(/\d{4}\/\d{1,2}\/\d{1,2}/);
   await expect(todaySection.getByTestId("today-latest-metric")).toBeVisible();
 
   const attentionKinds = await todaySection
@@ -274,6 +278,7 @@ test("unified Today view aggregates records and shows evidence-linked guidance",
   expect(attentionKinds).toContain("outcome_recorded");
   expect(attentionKinds).not.toContain("insufficient_data");
 
+  await openTab(page, "資料");
   await page.getByTestId("reports-link").click();
   await expect(page.getByTestId("reports-page")).toBeVisible();
   await page.getByTestId("report-file-input").setInputFiles({
@@ -291,34 +296,35 @@ test("unified Today view aggregates records and shows evidence-linked guidance",
     .filter({ hasText: "Pending Insights Lab" });
   await expect(pendingReport).toHaveAttribute("data-intake-status", "pending_review");
 
-  await page.getByRole("link", { name: "Back to Today" }).click();
+  await page.getByRole("link", { name: "回到今天" }).click();
   await expect(todaySection).toBeVisible();
   await expect(todaySection).not.toContainText("Pending insights glucose");
 
+  await openTab(page, "資料");
   await page.getByTestId("reports-link").click();
   await expect(page.getByTestId("report-review-section")).toBeVisible();
   await page.getByTestId("report-review-save").click();
   await page.getByTestId("report-review-confirm").click();
   await expect(page.getByTestId("confirmed-health-report")).toBeVisible();
 
-  await page.getByRole("link", { name: "Back to Today" }).click();
+  await page.getByRole("link", { name: "回到今天" }).click();
   await expect(todaySection).toBeVisible();
   await expect(todaySection.getByTestId("today-insight-card")).toHaveCount(3);
   await expect(
     todaySection
       .getByTestId("today-insight-card")
-      .filter({ hasText: "Heart rate changed from 70 bpm to 72 bpm." }),
+      .filter({ hasText: "心率從 70 次/分 變成 72 次/分。" }),
   ).toBeVisible();
   await expect(
     todaySection
       .getByTestId("today-insight-card")
-      .filter({ hasText: "Backdated headache appears in 2 recorded symptom entries." }),
+      .filter({ hasText: "「Backdated headache」出現在 2 筆症狀紀錄中。" }),
   ).toBeVisible();
   const confirmedInsight = todaySection
     .getByTestId("today-insight-card")
     .filter({ hasText: "Pending insights glucose" });
-  await expect(confirmedInsight).toContainText("Source: Pending Insights Lab");
-  await expect(confirmedInsight.getByRole("link", { name: "View evidence in Health History" })).toBeVisible();
+  await expect(confirmedInsight).toContainText("來源：Pending Insights Lab");
+  await expect(confirmedInsight.getByRole("link", { name: "在健康歷程查看依據" })).toBeVisible();
 
   const symptomItem = todaySection.locator(
     '[data-testid="daily-attention-item"][data-attention-kind="symptom_recently_reported"]',
@@ -335,7 +341,7 @@ test("unified Today view aggregates records and shows evidence-linked guidance",
   await page.waitForTimeout(200);
   const secondSnapshot = await todaySection.innerText();
   const stripGeneratedAt = (text: string) =>
-    text.replace(/Generated.*?·/s, "Generated ·");
+    text.replace(/\d{4}\/.*? 更新 ·/s, "更新 ·");
   expect(stripGeneratedAt(secondSnapshot)).toBe(stripGeneratedAt(firstSnapshot));
 
   const storage = await page.evaluate(() => ({ ...localStorage }));
@@ -346,7 +352,7 @@ test("unified Today view aggregates records and shows evidence-linked guidance",
 
   expect(consoleErrors).toEqual([]);
 
-  await confirmedInsight.getByRole("link", { name: "View evidence in Health History" }).click();
+  await confirmedInsight.getByRole("link", { name: "在健康歷程查看依據" }).click();
   await expect(page).toHaveURL(/\/history\?person_id=/);
 });
 
@@ -360,28 +366,30 @@ test("Today recommendation acceptance is explicit, idempotent, and reload-safe",
   const todaySection = page.getByTestId("today-section");
   await expect(todaySection.getByTestId("today-action-recommendations-empty")).toBeVisible();
 
+  await openTab(page, "紀錄");
   const metricForm = page.getByTestId("metric-form");
   await metricForm.locator('input[name="systolic_bp_mm_hg"]').fill("145");
   await metricForm.locator('input[name="diastolic_bp_mm_hg"]').fill("95");
   await metricForm.locator('input[name="heart_rate_bpm"]').fill("72");
-  await metricForm.getByRole("button", { name: "Save metric" }).click();
+  await metricForm.getByRole("button", { name: "儲存量測" }).click();
 
+  await openTab(page, "今天");
   await expect(todaySection.getByTestId("today-risk-alert-card")).toHaveCount(1);
   const recommendation = todaySection.getByTestId("today-action-recommendation-card");
   await expect(recommendation).toHaveCount(1);
-  await expect(recommendation).toContainText("Blood pressure signal");
+  await expect(recommendation).toContainText("血壓訊號");
   const actionList = page.getByTestId("action-list");
   await expect(actionList.getByTestId("action-card")).toHaveCount(0);
 
   const acceptButton = recommendation.getByTestId("accept-recommendation-button");
-  await expect(acceptButton).toHaveText("Add to my actions");
+  await expect(acceptButton).toHaveText("加入我的行動");
   await acceptButton.click();
 
   await expect(actionList.getByTestId("action-card")).toHaveCount(1);
   await expect(actionList.getByTestId("action-card")).toContainText(
-    "Review: Blood pressure signal",
+    "查看：血壓訊號",
   );
-  await expect(acceptButton).toHaveText("Added to actions");
+  await expect(acceptButton).toHaveText("已加入行動");
   await expect(acceptButton).toBeDisabled();
   await acceptButton.evaluate((element) => (element as HTMLButtonElement).click());
   await page.waitForTimeout(100);
@@ -396,7 +404,7 @@ test("Today recommendation acceptance is explicit, idempotent, and reload-safe",
   await expect(reloadedRecommendation).toHaveCount(1);
   await expect(
     reloadedRecommendation.getByTestId("accept-recommendation-button"),
-  ).toHaveText("Added to actions");
+  ).toHaveText("已加入行動");
   await expect(
     reloadedRecommendation.getByTestId("accept-recommendation-button"),
   ).toBeDisabled();
@@ -410,9 +418,10 @@ test("configured daily reminder is due, acknowledged, and reload-safe", async ({
   await register(page, `reminder-owner-${marker}@example.com`, "Reminder Owner");
   await page.getByTestId("person-card").first().click();
 
+  await openTab(page, "行動");
   const actionForm = page.getByTestId("action-form");
-  await actionForm.getByLabel("Title").fill("Drink water");
-  await actionForm.getByRole("button", { name: "Create action" }).click();
+  await actionForm.getByLabel("標題").fill("Drink water");
+  await actionForm.getByRole("button", { name: "新增行動" }).click();
 
   const actionCard = page
     .getByTestId("action-list")
@@ -420,20 +429,21 @@ test("configured daily reminder is due, acknowledged, and reload-safe", async ({
     .filter({ hasText: "Drink water" });
   await expect(actionCard).toBeVisible();
   const reminderForm = actionCard.getByTestId("reminder-form");
-  await reminderForm.getByLabel("Local reminder time").fill("00:00");
-  await reminderForm.getByLabel("IANA timezone").fill("UTC");
-  await reminderForm.getByRole("button", { name: "Save reminder" }).click();
+  await reminderForm.getByLabel("提醒時間").fill("00:00");
+  await reminderForm.getByLabel("時區").fill("UTC");
+  await reminderForm.getByRole("button", { name: "儲存提醒" }).click();
 
+  await openTab(page, "今天");
   const today = page.getByTestId("today-section");
   const dueCard = today
     .getByTestId("today-reminder-card")
     .filter({ hasText: "Drink water" });
   await expect(dueCard).toBeVisible();
-  await expect(dueCard).toContainText("Reminder you scheduled for this action.");
+  await expect(dueCard).toContainText("這是你為這個行動設定的提醒。");
   await dueCard.getByTestId("acknowledge-reminder-button").click();
   await expect(today.getByTestId("today-reminder-card")).toHaveCount(0);
   await expect(today.getByTestId("today-reminders-empty")).toBeVisible();
-  await expect(actionCard).toContainText("Status: todo");
+  await expect(actionCard).toContainText("狀態：待完成");
 
   await page.reload();
   const reloadedToday = page.getByTestId("today-section");
@@ -443,10 +453,11 @@ test("configured daily reminder is due, acknowledged, and reload-safe", async ({
     .getByTestId("action-list")
     .getByTestId("action-card")
     .filter({ hasText: "Drink water" });
-  await expect(reloadedActionCard).toContainText("Status: todo");
+  await openTab(page, "行動");
+  await expect(reloadedActionCard).toContainText("狀態：待完成");
   await expect(reloadedActionCard.getByTestId("reminder-form")).toBeVisible();
   await expect(
-    reloadedActionCard.getByLabel("IANA timezone"),
+    reloadedActionCard.getByLabel("時區"),
   ).toHaveValue("UTC");
 });
 
@@ -457,23 +468,24 @@ test("generic email reminder preference is explicit and reload-safe", async ({
   await register(page, `email-preference-owner-${marker}@example.com`, "Email Preference Owner");
   await page.getByTestId("person-card").first().click();
   await expect(page.getByTestId("today-actions-empty")).toHaveText(
-    "No open or recently completed actions.",
+    "沒有待完成或最近完成的行動。",
   );
 
+  await openTab(page, "行動");
   const actionForm = page.getByTestId("action-form");
-  await actionForm.getByLabel("Title").fill("Private reminder action");
-  await actionForm.getByRole("button", { name: "Create action" }).click();
+  await actionForm.getByLabel("標題").fill("Private reminder action");
+  await actionForm.getByRole("button", { name: "新增行動" }).click();
 
   const actionCard = page
     .getByTestId("action-list")
     .getByTestId("action-card")
     .filter({ hasText: "Private reminder action" });
   const reminderForm = actionCard.getByTestId("reminder-form");
-  await reminderForm.getByLabel("Local reminder time").fill("00:00");
-  await reminderForm.getByLabel("IANA timezone").fill("UTC");
-  await reminderForm.getByRole("button", { name: "Save reminder" }).click();
+  await reminderForm.getByLabel("提醒時間").fill("00:00");
+  await reminderForm.getByLabel("時區").fill("UTC");
+  await reminderForm.getByRole("button", { name: "儲存提醒" }).click();
 
-  const emailCheckbox = reminderForm.getByLabel("Email me a generic reminder");
+  const emailCheckbox = reminderForm.getByLabel("也用電子郵件提醒我");
   await expect(emailCheckbox).toBeEnabled();
   await expect(emailCheckbox).not.toBeChecked();
   await emailCheckbox.click();
@@ -486,7 +498,7 @@ test("generic email reminder preference is explicit and reload-safe", async ({
     .filter({ hasText: "Private reminder action" });
   const reloadedCheckbox = reloadedCard
     .getByTestId("reminder-form")
-    .getByLabel("Email me a generic reminder");
+    .getByLabel("也用電子郵件提醒我");
   await expect(reloadedCheckbox).toBeChecked();
 
   await reloadedCheckbox.click();
@@ -496,6 +508,6 @@ test("generic email reminder preference is explicit and reload-safe", async ({
     page
       .getByTestId("action-card")
       .filter({ hasText: "Private reminder action" })
-      .getByLabel("Email me a generic reminder"),
+      .getByLabel("也用電子郵件提醒我"),
   ).not.toBeChecked();
 });

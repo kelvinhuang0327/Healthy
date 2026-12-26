@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openTab } from "./home";
 
 const password = "Synthetic-Only-Password-42";
 
@@ -8,14 +9,14 @@ async function register(
   displayName: string,
 ): Promise<void> {
   await page.goto("/");
-  await page.getByTestId("register-form").getByLabel("Email").fill(email);
-  await page.getByTestId("register-form").getByLabel("Password").fill(password);
+  await page.getByTestId("register-form").getByLabel("電子郵件").fill(email);
+  await page.getByTestId("register-form").getByLabel("密碼").fill(password);
   await page
     .getByTestId("register-form")
-    .getByLabel("Your display name")
+    .getByLabel("你的名稱")
     .fill(displayName);
-  await page.getByRole("button", { name: "Register securely" }).click();
-  await expect(page.getByText("Session active")).toBeVisible();
+  await page.getByRole("button", { name: "註冊" }).click();
+  await expect(page.getByText("已登入")).toBeVisible();
 }
 
 async function post(page: Page, path: string, body?: unknown): Promise<{ id: string }> {
@@ -53,54 +54,56 @@ test("Health Analytics shows deterministic summaries for recorded metrics", asyn
   await register(page, `analytics-owner-${marker}@example.com`, "Analytics Owner");
   await page.getByTestId("person-card").first().click();
 
+  await openTab(page, "紀錄");
   const metricForm = page.getByTestId("metric-form");
   await metricForm
     .locator('input[name="recorded_at"]')
     .fill(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 16));
   await metricForm.locator('input[name="heart_rate_bpm"]').fill("72");
   await metricForm.locator('input[name="weight_kg"]').fill("70");
-  await metricForm.getByRole("button", { name: "Save metric" }).click();
+  await metricForm.getByRole("button", { name: "儲存量測" }).click();
   await expect(page.getByTestId("metric-card")).toHaveCount(1);
 
   await page.getByTestId("analytics-link").click();
   await expect(page).toHaveURL(/\/analytics\?person_id=/);
-  await expect(page.getByRole("heading", { name: "Health Analytics" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "趨勢分析" })).toBeVisible();
   await expect(page.getByTestId("analytics-grid")).toBeVisible();
   await expect(page.getByTestId("analytics-card")).toHaveCount(6);
 
   const heartRateCard = page.locator(
     '[data-testid="analytics-card"][data-analytics-metric="heart_rate_bpm"]',
   );
-  await expect(heartRateCard).toContainText("Latest: 72 bpm");
-  await expect(heartRateCard).not.toContainText("First:");
-  await expect(heartRateCard).toContainText("Not enough data for trend");
-  await expect(heartRateCard).toContainText("1 data point(s)");
+  await expect(heartRateCard).toContainText("最新：72 次/分");
+  await expect(heartRateCard).not.toContainText("第一筆：");
+  await expect(heartRateCard).toContainText("資料太少，看不出趨勢");
+  await expect(heartRateCard).toContainText("1 筆資料");
   await expect(heartRateCard).toContainText(
-    "Typical change over this period: Not available",
+    "這段期間的典型變化：無法計算",
   );
-  await expect(heartRateCard).toContainText("Typical daily change: Not available");
+  await expect(heartRateCard).toContainText("每天的典型變化：無法計算");
 
   await page.getByTestId("analytics-period").selectOption("365");
   await expect(page.getByTestId("analytics-period")).toHaveValue("365");
-  await expect(heartRateCard).toContainText("Latest: 72 bpm");
+  await expect(heartRateCard).toContainText("最新：72 次/分");
 
-  await page.getByRole("link", { name: "Back to Today" }).click();
+  await page.getByRole("link", { name: "回到今天" }).click();
   await page.getByTestId("person-card").first().click();
+  await openTab(page, "紀錄");
   const nextMetricForm = page.getByTestId("metric-form");
   await nextMetricForm
     .locator('input[name="recorded_at"]')
     .fill(new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString().slice(0, 16));
   await nextMetricForm.locator('input[name="heart_rate_bpm"]').fill("76");
-  await nextMetricForm.getByRole("button", { name: "Save metric" }).click();
+  await nextMetricForm.getByRole("button", { name: "儲存量測" }).click();
   await expect(page.getByTestId("metric-card")).toHaveCount(2);
 
   await page.getByTestId("analytics-link").click();
   await expect(page).toHaveURL(/\/analytics\?person_id=/);
-  await expect(heartRateCard).toContainText("First: 72 bpm");
-  await expect(heartRateCard).toContainText("Latest: 76 bpm");
-  await expect(heartRateCard).toContainText("2 data point(s)");
-  await expect(heartRateCard).toContainText("Not enough data for trend");
-  await expect(heartRateCard).toContainText("Typical daily change: Not available");
+  await expect(heartRateCard).toContainText("第一筆：72 次/分");
+  await expect(heartRateCard).toContainText("最新：76 次/分");
+  await expect(heartRateCard).toContainText("2 筆資料");
+  await expect(heartRateCard).toContainText("資料太少，看不出趨勢");
+  await expect(heartRateCard).toContainText("每天的典型變化：無法計算");
 });
 
 test("Health Analytics charts readings, lab results and periods", async ({ page }) => {
@@ -140,21 +143,21 @@ test("Health Analytics charts readings, lab results and periods", async ({ page 
   const weightCard = page.locator('[data-analytics-metric="weight_kg"]');
   await expect(weightCard.getByTestId("analytics-chart")).toBeVisible();
   await expect(weightCard.getByTestId("analytics-point")).toHaveCount(5);
-  await expect(weightCard).toContainText("Stable");
-  await expect(weightCard).toContainText("Median: 70.1 kg");
-  await expect(weightCard).toContainText("Range: 69.9 kg to 90 kg");
+  await expect(weightCard).toContainText("穩定");
+  await expect(weightCard).toContainText("中位數：70.1 公斤");
+  await expect(weightCard).toContainText("範圍：69.9 公斤 到 90 公斤");
 
   const readout = weightCard.getByTestId("analytics-readout");
-  await expect(readout).toContainText("Select a point");
+  await expect(readout).toContainText("選一個點");
   await weightCard.getByTestId("analytics-point").last().click();
-  await expect(readout).toContainText("90 kg");
-  await expect(readout).toContainText("Source: Manual");
+  await expect(readout).toContainText("90 公斤");
+  await expect(readout).toContainText("來源：手動輸入");
   await expect(readout).toContainText(String(new Date(daysAgo(1)).getFullYear()));
 
-  const weightChart = weightCard.getByRole("slider", { name: /Weight chart, 5 reading/ });
+  const weightChart = weightCard.getByRole("slider", { name: /體重圖表，共 5 筆讀數/ });
   await weightChart.press("ArrowLeft");
-  await expect(readout).toContainText("70.1 kg");
-  await expect(weightChart).toHaveAttribute("aria-valuetext", /70\.1 kg\. Source: Manual$/);
+  await expect(readout).toContainText("70.1 公斤");
+  await expect(weightChart).toHaveAttribute("aria-valuetext", /70\.1 公斤。來源：手動輸入$/);
 
   await weightCard.getByTestId("analytics-table-toggle").click();
   await expect(weightCard.getByTestId("analytics-table").locator("tbody tr")).toHaveCount(5);
@@ -167,14 +170,14 @@ test("Health Analytics charts readings, lab results and periods", async ({ page 
   await expect(pressureCard.getByTestId("analytics-point")).toHaveCount(10);
   await pressureCard.getByTestId("analytics-point").first().click();
   await expect(pressureCard.getByTestId("analytics-readout")).toContainText(
-    "Systolic blood pressure 120 mmHg, Diastolic blood pressure 80 mmHg",
+    "收縮壓 120 mmHg、舒張壓 80 mmHg",
   );
   await expect(
     pressureCard.locator('[data-analytics-metric="systolic_bp_mm_hg"]'),
-  ).toContainText("Increasing");
+  ).toContainText("上升");
   await expect(
     pressureCard.locator('[data-analytics-metric="diastolic_bp_mm_hg"]'),
-  ).toContainText("Stable");
+  ).toContainText("穩定");
 
   // The same lab code in two units is two charts, each saying so.
   await expect(page.getByTestId("analytics-lab-card")).toHaveCount(2);
@@ -185,21 +188,21 @@ test("Health Analytics charts readings, lab results and periods", async ({ page 
     '[data-analytics-lab-code="GLUCOSE"][data-analytics-lab-unit="mmol/L"]',
   );
   await expect(milligrams.getByTestId("analytics-point")).toHaveCount(3);
-  await expect(milligrams).toContainText("Increasing");
+  await expect(milligrams).toContainText("上升");
   await expect(milligrams.getByTestId("analytics-lab-unit-note")).toContainText("mmol/L");
   await expect(millimoles.getByTestId("analytics-point")).toHaveCount(1);
-  await expect(millimoles).toContainText("Not enough data for trend");
+  await expect(millimoles).toContainText("資料太少，看不出趨勢");
   await milligrams.getByTestId("analytics-point").first().click();
   await expect(milligrams.getByTestId("analytics-readout")).toContainText("92 mg/dL");
   await expect(milligrams.getByTestId("analytics-readout")).toContainText(
-    "Source: Report: Synthetic Chart Lab",
+    "來源：報告：Synthetic Chart Lab",
   );
 
   await page.getByTestId("analytics-period").selectOption("30");
   await expect(page.getByTestId("analytics-lab-card")).toHaveCount(1);
   await expect(milligrams).toHaveCount(0);
   await expect(weightCard.getByTestId("analytics-point")).toHaveCount(5);
-  await expect(readout).toContainText("Select a point");
+  await expect(readout).toContainText("選一個點");
   await page.getByTestId("analytics-period").selectOption("1826");
   await expect(milligrams.getByTestId("analytics-point")).toHaveCount(3);
 
@@ -214,6 +217,7 @@ test("Health Analytics charts readings, lab results and periods", async ({ page 
 test("empty Health Analytics shows an explicit empty state", async ({ page }) => {
   const marker = Date.now();
   await register(page, `empty-analytics-owner-${marker}@example.com`, "Empty Analytics Owner");
+  await openTab(page, "紀錄");
   await page.getByTestId("analytics-link").click();
 
   await expect(page.getByTestId("analytics-grid")).toBeVisible();
@@ -221,5 +225,5 @@ test("empty Health Analytics shows an explicit empty state", async ({ page }) =>
   await expect(page.getByTestId("analytics-no-data")).toHaveCount(6);
   await expect(page.getByTestId("analytics-labs-empty")).toBeVisible();
   await expect(page.getByTestId("analytics-chart")).toHaveCount(0);
-  await expect(page.getByText(/^First:/)).toHaveCount(0);
+  await expect(page.getByText(/^第一筆：/)).toHaveCount(0);
 });

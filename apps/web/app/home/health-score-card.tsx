@@ -1,17 +1,23 @@
 import type { Person } from "../../lib/api";
+import { codeLabel, scoreComponentText, scoreLimitations } from "../../lib/api-text.ts";
+import { formatNumber } from "../../lib/format.ts";
+import { strings } from "../../lib/strings.ts";
 import type { HomeData } from "./use-home-data";
 
-export function HealthScoreCard({ person, home }: {
-  person: Person;
-  home: HomeData;
-}) {
+const t = strings.score;
+
+function inputNames(codes: string[]): string {
+  return codes.map((code) => codeLabel(t.inputs, code)).join("、") || strings.common.none;
+}
+
+export function HealthScoreCard({ person, home }: { person: Person; home: HomeData }) {
   const { healthScore, refreshHealthScore } = home;
   return (
     <article className="card" data-testid="health-score-card">
       <div className="session">
         <div>
-          <span className="pill">Deterministic V1</span>
-          <h2>Health signal for {person.display_name}</h2>
+          <span className="pill">{t.pill}</span>
+          <h2>{t.title(person.display_name)}</h2>
         </div>
         <button
           className="secondary"
@@ -19,58 +25,48 @@ export function HealthScoreCard({ person, home }: {
           data-testid="health-score-refresh-button"
           onClick={() => void refreshHealthScore()}
         >
-          Refresh
+          {strings.common.refresh}
         </button>
       </div>
       {healthScore ? (
         <>
           <p className={`score score-${healthScore.status}`}>
-            <strong data-testid="health-score-value">
-              {healthScore.score ?? "—"}
-            </strong>
+            <strong data-testid="health-score-value">{healthScore.score ?? "—"}</strong>
             <span data-testid="health-score-status">
-              {healthScore.status.replace("_", " ")}
+              {codeLabel(t.statuses, healthScore.status)}
             </span>
           </p>
-          <p>
-            Based on {healthScore.data_points} data point
-            {healthScore.data_points === 1 ? "" : "s"} · rule{" "}
-            {healthScore.rule_version}
-          </p>
+          <p>{t.basis(formatNumber(healthScore.data_points), healthScore.rule_version)}</p>
           {healthScore.components.length ? (
             <ul className="score-components">
-              {healthScore.components.map((component) => (
-                <li key={component.kind}>
-                  <span>
-                    <strong>{component.label}</strong>
-                    <br />
-                    {component.rationale}
-                  </span>
-                  <span>{component.points}/100</span>
-                </li>
-              ))}
+              {healthScore.components.map((component) => {
+                const text = scoreComponentText(component, healthScore.rule_version);
+                return (
+                  <li key={component.kind}>
+                    <span>
+                      <strong>{text.label}</strong>
+                      <br />
+                      {text.rationale}
+                    </span>
+                    <span>{t.points(component.points)}</span>
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
           <div className="muted" data-testid="health-score-coverage">
-            <strong>Coverage</strong>
-            <p>
-              Evaluated: {healthScore.coverage.evaluated_inputs.join(", ") || "none"}
-            </p>
-            <p>
-              Missing ordinary data: {healthScore.coverage.missing_inputs.join(", ") || "none"}
-            </p>
-            <p>
-              Unavailable / not evaluated: {healthScore.coverage.unsupported_sources.join(", ")}
-            </p>
+            <strong>{t.coverage}</strong>
+            <p>{t.evaluated(inputNames(healthScore.coverage.evaluated_inputs))}</p>
+            <p>{t.missing(inputNames(healthScore.coverage.missing_inputs))}</p>
+            <p>{t.unsupported(inputNames(healthScore.coverage.unsupported_sources))}</p>
           </div>
-          <p className="muted">{healthScore.limitations}</p>
+          <p className="muted">{scoreLimitations(healthScore)}</p>
           <p className="muted" data-testid="health-score-disclaimer">
-            This score is a limited rules-based summary, not a medical diagnosis or a
-            substitute for advice from a qualified clinician.
+            {t.disclaimer}
           </p>
         </>
       ) : (
-        <p>Health signal unavailable.</p>
+        <p>{t.unavailable}</p>
       )}
     </article>
   );

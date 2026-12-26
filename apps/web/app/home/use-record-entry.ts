@@ -3,9 +3,12 @@
 import { type FormEvent, useState } from "react";
 import {
   api,
+  errorText,
+  InputError,
   type HealthMetricInput,
   type SymptomLogInput,
 } from "../../lib/api";
+import { strings } from "../../lib/strings.ts";
 import type { VoidableRecord } from "../voided-records";
 import { sortMetrics, sortSymptoms } from "./helpers";
 import type { HomeData } from "./use-home-data";
@@ -22,7 +25,7 @@ function healthMetricInputFromForm(form: FormData): HealthMetricInput {
   const recordedAtLocal = String(form.get("recorded_at") ?? "");
   const recordedAt = recordedAtLocal ? new Date(recordedAtLocal) : new Date();
   if (Number.isNaN(recordedAt.getTime())) {
-    throw new Error("Enter a valid date and time for this measurement.");
+    throw new InputError(strings.metrics.invalidTime);
   }
   const note = String(form.get("note") ?? "").trim();
   return {
@@ -42,7 +45,7 @@ function symptomLogInputFromForm(form: FormData): SymptomLogInput {
   const occurredAtLocal = String(form.get("occurred_at") ?? "");
   const occurredAt = new Date(occurredAtLocal);
   if (Number.isNaN(occurredAt.getTime())) {
-    throw new Error("Enter a valid date and time for this symptom.");
+    throw new InputError(strings.symptoms.invalidTime);
   }
   const estimatedStartDate = String(form.get("estimated_start_date") ?? "").trim();
   const note = String(form.get("note") ?? "").trim();
@@ -96,7 +99,7 @@ export function useRecordEntry(data: HomeData) {
       heightCm !== null &&
       (!Number.isFinite(heightCm) || heightCm <= 0)
     ) {
-      setError("Height must be a finite number greater than zero.");
+      setError(strings.height.invalid);
       return;
     }
     setHeightSaving(true);
@@ -107,7 +110,7 @@ export function useRecordEntry(data: HomeData) {
       );
       await refreshRiskSignals();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Height update failed");
+      setError(errorText(reason, strings.height.failed));
     } finally {
       setHeightSaving(false);
     }
@@ -136,9 +139,7 @@ export function useRecordEntry(data: HomeData) {
         await refreshRecordSummaries(personId);
       }
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Metric entry failed",
-      );
+      setError(errorText(reason, strings.metrics.failed));
     } finally {
       setMetricSaving(false);
     }
@@ -169,11 +170,7 @@ export function useRecordEntry(data: HomeData) {
         await refreshRecordSummaries(personId);
       }
     } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Could not update this measurement. The saved value is unchanged.",
-      );
+      setError(errorText(reason, strings.metrics.updateFailed));
     } finally {
       setMetricSaving(false);
     }
@@ -207,18 +204,12 @@ export function useRecordEntry(data: HomeData) {
           setVoidedRecords(voidedRows);
         }
       } catch {
-        setError(
-          `The record was ${voided ? "voided" : "restored"}, but this page could not refresh. Reload to see the change.`,
-        );
+        setError(strings.voided.refreshFailed(voided));
       }
       await refreshRecordSummaries(personId);
     } catch (reason) {
       if (selectedPersonIdRef.current === personId) {
-        setError(
-          reason instanceof Error
-            ? reason.message
-            : `Could not ${voided ? "void" : "restore"} this record. Nothing was changed.`,
-        );
+        setError(errorText(reason, strings.voided.failed(voided)));
       }
     } finally {
       setVoidSaving(false);
@@ -245,7 +236,7 @@ export function useRecordEntry(data: HomeData) {
       } else if (rawText) {
         payload = rawText;
       } else {
-        setError("Choose a CSV file or paste CSV content before importing.");
+        setError(strings.csv.contentRequired);
         return;
       }
 
@@ -259,16 +250,12 @@ export function useRecordEntry(data: HomeData) {
             setMetrics(rows);
           }
         } catch {
-          setError(
-            "CSV import completed, but the list could not refresh. Retry loading records; importing the same file again is safe.",
-          );
+          setError(strings.csv.refreshFailed);
         }
         await refreshRecordSummaries(personId);
       }
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "CSV import failed",
-      );
+      setError(errorText(reason, strings.csv.failed));
     } finally {
       setCsvImporting(false);
     }
@@ -299,9 +286,7 @@ export function useRecordEntry(data: HomeData) {
         ]);
       }
     } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Symptom entry failed",
-      );
+      setError(errorText(reason, strings.symptoms.failed));
     } finally {
       setSymptomSaving(false);
     }
@@ -335,11 +320,7 @@ export function useRecordEntry(data: HomeData) {
         ]);
       }
     } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Could not update this symptom. The saved value is unchanged.",
-      );
+      setError(errorText(reason, strings.symptoms.updateFailed));
     } finally {
       setSymptomSaving(false);
     }

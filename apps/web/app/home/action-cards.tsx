@@ -1,7 +1,17 @@
 import { useState } from "react";
-import type { Person } from "../../lib/api";
+import type { HealthAction, Person } from "../../lib/api";
+import { actionDescription, actionTitle, codeLabel } from "../../lib/api-text.ts";
+import { formatDateTime } from "../../lib/format.ts";
+import { strings } from "../../lib/strings.ts";
 import type { ActionEntry } from "./use-action-entry";
 import type { HomeData } from "./use-home-data";
+
+const t = strings.actions;
+const reminder = strings.reminders;
+
+function titleOf(action: HealthAction): string {
+  return actionTitle(action.title, action.source_rule_code);
+}
 
 export function CreateActionCard({ person, actions }: {
   person: Person;
@@ -10,21 +20,21 @@ export function CreateActionCard({ person, actions }: {
   const { createHealthAction } = actions;
   return (
     <article className="card">
-      <h2>Create an action for {person.display_name}</h2>
+      <h2>{t.createTitle(person.display_name)}</h2>
       <form onSubmit={createHealthAction} data-testid="action-form">
         <label>
-          Title
+          {t.title}
           <input name="title" maxLength={240} required />
         </label>
         <label>
-          Description
+          {t.description}
           <input name="description" maxLength={2000} />
         </label>
         <label>
-          Due at
+          {t.dueAt}
           <input name="due_at" type="datetime-local" />
         </label>
-        <button type="submit">Create action</button>
+        <button type="submit">{t.create}</button>
       </form>
     </article>
   );
@@ -47,11 +57,11 @@ export function ActionListCard({ person, home, actions }: {
   );
   return (
     <article className="card">
-      <h2>Actions for {person.display_name}</h2>
+      <h2>{t.listTitle(person.display_name)}</h2>
       <ul className="metrics" data-testid="action-list">
         {healthActions.length === 0 ? (
           <li className="metric" data-testid="action-empty-state">
-            No actions recorded yet.
+            {t.empty}
           </li>
         ) : null}
         {healthActions.map((action) => (
@@ -63,16 +73,14 @@ export function ActionListCard({ person, home, actions }: {
             data-action-status={action.status}
             data-completed-at={action.completed_at ?? ""}
           >
-            <strong>{action.title}</strong>
-            <span>Status: {action.status}</span>
-            {action.description ? <p>{action.description}</p> : null}
+            <strong>{titleOf(action)}</strong>
+            <span>{t.status(codeLabel(t.statuses, action.status))}</span>
+            {action.description ? <p>{actionDescription(action)}</p> : null}
             {action.due_at ? (
-              <span>Due {new Date(action.due_at).toLocaleString()}</span>
+              <span>{t.due(formatDateTime(action.due_at))}</span>
             ) : null}
             {action.completed_at ? (
-              <span>
-                Completed {new Date(action.completed_at).toLocaleString()}
-              </span>
+              <span>{t.completed(formatDateTime(action.completed_at))}</span>
             ) : null}
             {action.status === "todo" ? (
               <form
@@ -80,9 +88,9 @@ export function ActionListCard({ person, home, actions }: {
                 onSubmit={(event) => saveHealthActionReminder(event, action.id)}
                 data-testid="reminder-form"
               >
-                <strong>Daily in-app reminder</strong>
+                <strong>{reminder.title}</strong>
                 <label>
-                  Local reminder time
+                  {reminder.time}
                   <input
                     name="local_time"
                     type="time"
@@ -92,7 +100,7 @@ export function ActionListCard({ person, home, actions }: {
                   />
                 </label>
                 <label>
-                  IANA timezone
+                  {reminder.timezone}
                   <input
                     name="timezone_name"
                     defaultValue={
@@ -102,7 +110,7 @@ export function ActionListCard({ person, home, actions }: {
                     required
                   />
                 </label>
-                <button type="submit">Save reminder</button>
+                <button type="submit">{reminder.save}</button>
                 {actionReminders[action.id] ? (
                   <>
                     <label>
@@ -114,33 +122,28 @@ export function ActionListCard({ person, home, actions }: {
                           setEmailNotification(action.id, event.target.checked)
                         }
                       />
-                      Email me a generic reminder
+                      {reminder.email}
                     </label>
-                    <p>
-                      Email reminders are a convenience notification. Uses your
-                      account email; messages do not include health details.
-                    </p>
+                    <p>{reminder.emailHelp}</p>
                     <button
                       className="secondary"
                       type="button"
                       onClick={() => removeHealthActionReminder(action.id)}
                     >
-                      Remove reminder
+                      {reminder.remove}
                     </button>
                   </>
                 ) : null}
               </form>
             ) : actionReminders[action.id] ? (
-              <p>Reminder you scheduled for this action is preserved while it is completed.</p>
+              <p>{reminder.kept}</p>
             ) : null}
             <button
               className="secondary"
               type="button"
               onClick={() => completeHealthAction(action.id)}
             >
-              {action.status === "done"
-                ? "Complete again"
-                : "Complete action"}
+              {action.status === "done" ? t.completeAgain : t.complete}
             </button>
           </li>
         ))}
@@ -158,29 +161,29 @@ export function OutcomeCard({ person, home, actions }: {
   const { createHealthActionOutcome } = actions;
   return (
     <article className="card">
-      <h2>Record an outcome for {person.display_name}</h2>
+      <h2>{strings.outcomes.title(person.display_name)}</h2>
       <form onSubmit={createHealthActionOutcome} data-testid="outcome-form">
         <label>
-          Action
+          {strings.outcomes.action}
           <select name="action_id" required>
             {healthActions
               .filter((action) => action.status === "done")
               .map((action) => (
                 <option key={action.id} value={action.id}>
-                  {action.title}
+                  {titleOf(action)}
                 </option>
               ))}
           </select>
         </label>
         <label>
-          Observed at
+          {strings.outcomes.observedAt}
           <input name="observed_at" type="datetime-local" />
         </label>
         <label>
-          Note
+          {strings.common.note}
           <input name="note" maxLength={2000} required />
         </label>
-        <button type="submit">Save outcome</button>
+        <button type="submit">{strings.outcomes.save}</button>
       </form>
     </article>
   );

@@ -1,15 +1,32 @@
 import type { HealthMetric, Person } from "../../lib/api";
-import { localDateTimeInputValue } from "../../lib/format";
+import { formatDateTime, localDateTimeInputValue, metricReadings } from "../../lib/format.ts";
+import { strings } from "../../lib/strings.ts";
 import { metricLabel, VoidNotice } from "../voided-records";
 import type { HomeData } from "./use-home-data";
 import type { RecordEntry } from "./use-record-entry";
+
+const t = strings.metrics;
+
+export function RecordLinks({ person }: { person: Person }) {
+  const query = `person_id=${encodeURIComponent(person.id)}`;
+  return (
+    <p className="tab-links">
+      <a className="back-link" data-testid="history-link" href={`/history?${query}`}>
+        {strings.recordsTab.history}
+      </a>
+      <a className="back-link" data-testid="analytics-link" href={`/analytics?${query}`}>
+        {strings.recordsTab.analytics}
+      </a>
+    </p>
+  );
+}
 
 // The same fields for a new measurement and for editing a saved one.
 function MetricFields({ metric }: { metric?: HealthMetric }) {
   return (
     <>
       <label>
-        Recorded at
+        {t.recordedAt}
         <input
           name="recorded_at"
           type="datetime-local"
@@ -18,7 +35,7 @@ function MetricFields({ metric }: { metric?: HealthMetric }) {
         />
       </label>
       <label>
-        Systolic blood pressure (mmHg)
+        {t.systolic}
         <input
           name="systolic_bp_mm_hg"
           type="number"
@@ -28,7 +45,7 @@ function MetricFields({ metric }: { metric?: HealthMetric }) {
         />
       </label>
       <label>
-        Diastolic blood pressure (mmHg)
+        {t.diastolic}
         <input
           name="diastolic_bp_mm_hg"
           type="number"
@@ -38,7 +55,7 @@ function MetricFields({ metric }: { metric?: HealthMetric }) {
         />
       </label>
       <label>
-        Heart rate (bpm)
+        {t.heartRate}
         <input
           name="heart_rate_bpm"
           type="number"
@@ -48,7 +65,7 @@ function MetricFields({ metric }: { metric?: HealthMetric }) {
         />
       </label>
       <label>
-        Steps (count)
+        {t.steps}
         <input
           name="steps"
           type="number"
@@ -59,7 +76,7 @@ function MetricFields({ metric }: { metric?: HealthMetric }) {
         />
       </label>
       <label>
-        Weight (kg)
+        {t.weight}
         <input
           name="weight_kg"
           type="number"
@@ -70,7 +87,7 @@ function MetricFields({ metric }: { metric?: HealthMetric }) {
         />
       </label>
       <label>
-        Blood glucose (mg/dL)
+        {t.glucose}
         <input
           name="blood_glucose_mg_dl"
           type="number"
@@ -81,7 +98,7 @@ function MetricFields({ metric }: { metric?: HealthMetric }) {
         />
       </label>
       <label>
-        Sleep duration (hours)
+        {t.sleep}
         <input
           name="sleep_hours"
           type="number"
@@ -90,7 +107,7 @@ function MetricFields({ metric }: { metric?: HealthMetric }) {
         />
       </label>
       <label>
-        Note
+        {strings.common.note}
         <input
           name="note"
           maxLength={2000}
@@ -110,8 +127,9 @@ export function LogMetricCard({ person, home, records }: {
   const { createHealthMetric, metricSaving } = records;
   return (
     <article className="card">
-      <h2>Log a health metric for {person.display_name}</h2>
+      <h2>{t.logTitle(person.display_name)}</h2>
       <form
+        id="log-metric"
         key={person.id}
         onSubmit={createHealthMetric}
         data-testid="metric-form"
@@ -122,10 +140,10 @@ export function LogMetricCard({ person, home, records }: {
           disabled={metricSaving || personRecordsLoading}
         >
           {metricSaving
-            ? "Saving metric…"
+            ? t.saving
             : personRecordsLoading
-              ? "Loading records…"
-              : "Save metric"}
+              ? strings.common.loadingRecords
+              : t.save}
         </button>
       </form>
     </article>
@@ -148,7 +166,7 @@ export function MetricListCard({ person, home, records }: {
   const { metricSaving, voidSaving, setRecordVoided, updateHealthMetric } = records;
   return (
     <article className="card">
-      <h2>Health metric history for {person.display_name}</h2>
+      <h2>{t.listTitle(person.display_name)}</h2>
       {voidNotice?.collection === "metrics" ? (
         <VoidNotice
           key={voidNotice.id}
@@ -159,14 +177,14 @@ export function MetricListCard({ person, home, records }: {
       ) : null}
       <ul className="metrics" data-testid="metric-list">
         {personRecordsLoading ? (
-          <li data-testid="metric-loading">Loading measurements…</li>
+          <li data-testid="metric-loading">{t.loading}</li>
         ) : personRecordsError ? (
           <li data-testid="metric-load-error">
-            Measurements could not be loaded.
+            {t.loadFailed}
           </li>
         ) : metrics.length === 0 ? (
           <li className="metric" data-testid="metric-empty-state">
-            No health metrics recorded yet.
+            {t.empty}
           </li>
         ) : null}
         {metrics.map((metric) => (
@@ -177,7 +195,7 @@ export function MetricListCard({ person, home, records }: {
             data-metric-id={metric.id}
           >
             <div className="metric-header">
-              <span>{new Date(metric.recorded_at).toLocaleString()}</span>
+              <span>{formatDateTime(metric.recorded_at)}</span>
               <span
                 className={`source-badge ${
                   metric.source_type === "external_csv"
@@ -186,30 +204,13 @@ export function MetricListCard({ person, home, records }: {
                 }`}
                 data-testid="metric-source-badge"
               >
-                {metric.source_type === "external_csv" ? "Imported CSV" : "Manual"}
+                {metric.source_type === "external_csv" ? t.importedCsv : t.manual}
               </span>
             </div>
             <ul className="metric-values">
-              {metric.systolic_bp_mm_hg !== null &&
-              metric.diastolic_bp_mm_hg !== null ? (
-                <li>
-                  {metric.systolic_bp_mm_hg}/{metric.diastolic_bp_mm_hg}{" "}
-                  mmHg
-                </li>
-              ) : null}
-              {metric.heart_rate_bpm !== null ? (
-                <li>{metric.heart_rate_bpm} bpm</li>
-              ) : null}
-              {metric.steps !== null ? <li>{metric.steps} steps</li> : null}
-              {metric.weight_kg !== null ? (
-                <li>{metric.weight_kg} kg</li>
-              ) : null}
-              {metric.blood_glucose_mg_dl !== null ? (
-                <li>{metric.blood_glucose_mg_dl} mg/dL</li>
-              ) : null}
-              {metric.sleep_hours !== null ? (
-                <li>{metric.sleep_hours} hours</li>
-              ) : null}
+              {metricReadings(metric).map((reading) => (
+                <li key={reading.name}>{reading.value}</li>
+              ))}
             </ul>
             {metric.note ? <p>{metric.note}</p> : null}
             {editingMetricId === metric.id ? (
@@ -220,7 +221,7 @@ export function MetricListCard({ person, home, records }: {
                 <MetricFields metric={metric} />
                 <div className="edit-actions">
                   <button type="submit" disabled={metricSaving}>
-                    {metricSaving ? "Saving…" : "Save changes"}
+                    {metricSaving ? strings.common.saving : strings.common.saveChanges}
                   </button>
                   <button
                     className="secondary"
@@ -228,7 +229,7 @@ export function MetricListCard({ person, home, records }: {
                     disabled={metricSaving}
                     onClick={() => setEditingMetricId(null)}
                   >
-                    Cancel
+                    {strings.common.cancel}
                   </button>
                 </div>
               </form>
@@ -241,7 +242,7 @@ export function MetricListCard({ person, home, records }: {
                   disabled={metricSaving}
                   onClick={() => setEditingMetricId(metric.id)}
                 >
-                  Edit measurement
+                  {t.edit}
                 </button>
                 <button
                   className="secondary"
@@ -259,7 +260,7 @@ export function MetricListCard({ person, home, records }: {
                     )
                   }
                 >
-                  Void measurement
+                  {t.void}
                 </button>
               </div>
             )}

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { addPerson, openTab } from "./home";
 
 test("cross-page supplemental measurements preserve repeats, conflict hints and confirmed History", async ({ page }, testInfo) => {
   const fixture = process.env.HEALTHY_TEST_SUPPLEMENT_PDF_PATH;
@@ -13,6 +14,7 @@ test("cross-page supplemental measurements preserve repeats, conflict hints and 
   await page.setViewportSize({ width: 390, height: 844 });
   await register(page, `supplement-${Date.now()}@example.com`, "Synthetic Cross Page Owner");
   await page.getByTestId("person-card").first().click();
+  await openTab(page, "資料");
   await page.getByTestId("reports-link").click();
   await page.getByTestId("report-file-input").setInputFiles(fixture as string);
   await page.getByTestId("report-upload-button").click();
@@ -20,21 +22,21 @@ test("cross-page supplemental measurements preserve repeats, conflict hints and 
   const values = page.getByTestId("report-candidate-value");
   await expect(values.nth(0)).toHaveValue("95");
   await expect(values.nth(1)).toHaveValue("92");
-  await expect(page.getByTestId("report-repeat-warning")).toContainText("differing values");
-  await expect(page.getByTestId("report-repeat-warning")).toContainText("All rows are retained");
-  await expect(page.getByTestId("report-review-section")).toContainText("digital_pdf:page-1:line-3");
-  await expect(page.getByTestId("report-review-section")).toContainText("ocr_pdf:page-2:");
+  await expect(page.getByTestId("report-repeat-warning")).toContainText("不一樣");
+  await expect(page.getByTestId("report-repeat-warning")).toContainText("所有列都保留");
+  await expect(page.getByTestId("report-review-section")).toContainText("PDF 文字 第 1 頁第 3 行");
+  await expect(page.getByTestId("report-review-section")).toContainText("掃描 PDF OCR 第 2 頁");
   await page.screenshot({ path: testInfo.outputPath("mobile-supplement-review.png"), fullPage: true });
   await values.nth(1).fill("95");
-  await expect(page.getByTestId("report-repeat-warning")).toContainText("appears 2 times");
+  await expect(page.getByTestId("report-repeat-warning")).toContainText("出現 2 次");
   await expect(page.getByTestId("report-candidate-row")).toHaveCount(2);
   await values.nth(1).fill("93.25");
   await page.getByTestId("report-review-save").click();
-  await expect(page.getByTestId("report-intake-message")).toContainText("saved");
+  await expect(page.getByTestId("report-intake-message")).toContainText("已儲存");
   await page.reload();
   await expect(values.nth(0)).toHaveValue("95");
   await expect(values.nth(1)).toHaveValue("93.25");
-  await expect(page.getByTestId("report-repeat-warning")).toContainText("differing values");
+  await expect(page.getByTestId("report-repeat-warning")).toContainText("不一樣");
   await page.getByTestId("report-review-confirm").click();
   await expect(page.getByTestId("confirmed-health-report")).toContainText("95");
   await expect(page.getByTestId("confirmed-health-report")).toContainText("93.25");
@@ -55,9 +57,9 @@ test("cross-page supplemental measurements preserve repeats, conflict hints and 
 });
 
 for (const scenario of [
-  { variable: "HEALTHY_TEST_SCANNED_PDF_PATH", label: "Scanned PDF OCR" },
-  { variable: "HEALTHY_TEST_MIXED_PDF_PATH", label: "Digital text + scanned PDF OCR" },
-  { variable: "HEALTHY_TEST_FALLBACK_PDF_PATH", label: "Digital text + scanned PDF OCR" },
+  { variable: "HEALTHY_TEST_SCANNED_PDF_PATH", label: "掃描 PDF OCR" },
+  { variable: "HEALTHY_TEST_MIXED_PDF_PATH", label: "PDF 文字和掃描 PDF OCR" },
+  { variable: "HEALTHY_TEST_FALLBACK_PDF_PATH", label: "PDF 文字和掃描 PDF OCR" },
 ]) {
   test(`real ${scenario.label} (${scenario.variable}) requires correction and persists confirmation on mobile`, async ({ page }) => {
     test.setTimeout(60_000);
@@ -71,17 +73,18 @@ for (const scenario of [
     await page.setViewportSize({ width: 390, height: 844 });
     await register(page, `ocr-${scenario.variable}-${Date.now()}@example.com`, "Synthetic OCR Owner");
     await page.getByTestId("person-card").first().click();
+    await openTab(page, "資料");
     await page.getByTestId("reports-link").click();
     await page.getByTestId("report-file-input").setInputFiles(fixture as string);
     await page.getByTestId("report-upload-button").click();
     await expect(page.getByTestId("report-review-section")).toBeVisible({ timeout: 35_000 });
     await expect(page.getByTestId("report-review-section")).toContainText(scenario.label);
-    await expect(page.getByTestId("report-review-warning")).toContainText("may omit results");
-    await expect(page.getByTestId("report-review-section")).toContainText("ocr_pdf:page-");
+    await expect(page.getByTestId("report-review-warning")).toContainText("可能漏掉結果");
+    await expect(page.getByTestId("report-review-section")).toContainText("掃描 PDF OCR 第 ");
     if (scenario.variable === "HEALTHY_TEST_FALLBACK_PDF_PATH") {
       await expect(page.getByTestId("report-reported-at")).toHaveValue("");
       await page.getByTestId("report-review-confirm").click();
-      await expect(page.getByTestId("report-intake-error")).toContainText("date");
+      await expect(page.getByTestId("report-intake-error")).toContainText("報告日期");
       await expect(page.getByTestId("confirmed-health-report")).toHaveCount(0);
       await page.getByTestId("report-source-name").fill("Synthetic Reviewed Fallback Lab");
       await page.getByTestId("report-reported-at").fill("2026-10-01");
@@ -89,7 +92,7 @@ for (const scenario of [
     const firstValue = page.getByTestId("report-candidate-value").first();
     await firstValue.fill("93.25");
     await page.getByTestId("report-review-save").click();
-    await expect(page.getByTestId("report-intake-message")).toContainText("saved");
+    await expect(page.getByTestId("report-intake-message")).toContainText("已儲存");
     await page.reload();
     await expect(firstValue).toHaveValue("93.25");
     await page.getByTestId("report-review-confirm").click();
@@ -113,14 +116,14 @@ async function register(
   displayName: string,
 ): Promise<void> {
   await page.goto("/");
-  await page.getByTestId("register-form").getByLabel("Email").fill(email);
-  await page.getByTestId("register-form").getByLabel("Password").fill(password);
+  await page.getByTestId("register-form").getByLabel("電子郵件").fill(email);
+  await page.getByTestId("register-form").getByLabel("密碼").fill(password);
   await page
     .getByTestId("register-form")
-    .getByLabel("Your display name")
+    .getByLabel("你的名稱")
     .fill(displayName);
-  await page.getByRole("button", { name: "Register securely" }).click();
-  await expect(page.getByText("Session active")).toBeVisible();
+  await page.getByRole("button", { name: "註冊" }).click();
+  await expect(page.getByText("已登入")).toBeVisible();
 }
 
 function syntheticPdf(lines: string[]): Buffer {
@@ -302,15 +305,7 @@ async function prepareTwoReportPeople(page: Page): Promise<{
     throw new Error("Primary synthetic Person id was not rendered.");
   }
 
-  await page
-    .getByTestId("person-form")
-    .getByLabel("Display name")
-    .fill("Secondary Report Person");
-  await page
-    .getByTestId("person-form")
-    .getByLabel("Relationship")
-    .selectOption("family");
-  await page.getByRole("button", { name: "Create Person" }).click();
+  await addPerson(page, "Secondary Report Person");
 
   const secondaryPerson = page.getByTestId("person-card").filter({
     hasText: "Secondary Report Person",
@@ -352,6 +347,7 @@ test("upload, review, persistence, and explicit canonical confirmation", async (
     "Report File Owner",
   );
   await page.getByTestId("person-card").first().click();
+  await openTab(page, "資料");
   await expect(page.getByTestId("reports-link")).toBeVisible();
   await page.getByTestId("reports-link").click();
   await expect(page.getByTestId("reports-page")).toBeVisible();
@@ -373,7 +369,7 @@ test("upload, review, persistence, and explicit canonical confirmation", async (
   await expect(pendingCard).toBeVisible();
   await expect(page.getByTestId("report-review-section")).toBeVisible();
   await expect(page.getByTestId("report-review-warning")).toContainText(
-    "draft",
+    "草稿",
   );
   await expect(
     page.getByTestId("report-candidate-reference").first(),
@@ -383,7 +379,7 @@ test("upload, review, persistence, and explicit canonical confirmation", async (
   await page.getByTestId("report-source-name").fill("Corrected Browser Lab");
   await page.getByTestId("report-review-save").click();
   await expect(page.getByTestId("report-intake-message")).toContainText(
-    "saved",
+    "已儲存",
   );
 
   await page.reload();
@@ -412,7 +408,7 @@ test("upload, review, persistence, and explicit canonical confirmation", async (
     "91.25",
   );
   await expect(page.getByTestId("confirmed-health-report")).toContainText(
-    "Reference 65-99",
+    "參考範圍 65-99",
   );
   expect(consoleErrors).toEqual([]);
 });
@@ -441,31 +437,31 @@ test("a wrong confirmed report can be voided, stays voided on upload, and can be
   await upload();
   await page.getByTestId("report-review-confirm").click();
   const report = page.getByTestId("confirmed-health-report");
-  await expect(report).toContainText("Health History now includes this report");
+  await expect(report).toContainText("健康歷程已包含這份報告");
 
   await page.getByTestId("void-report-button").click();
-  await expect(report).toContainText("This report is voided and does not count");
+  await expect(report).toContainText("這份報告已作廢，不列入計算");
   await expect(report).toContainText("920");
-  await expect(page.getByTestId("report-intake-message")).toContainText("Report voided");
-  await expect(page.getByTestId("report-intake-card")).toContainText("Voided");
+  await expect(page.getByTestId("report-intake-message")).toContainText("報告已作廢");
+  await expect(page.getByTestId("report-intake-card")).toContainText("已作廢");
   await expect(page.getByTestId("confirmed-report-history-link")).toHaveCount(0);
 
   await upload();
   await expect(page.getByTestId("report-intake-message")).toContainText(
-    "1 report skipped because you voided it",
+    "略過 1 份報告，因為你已經作廢它",
   );
   await expect(page.getByTestId("report-intake-card")).toHaveCount(1);
   await page.goto(historyUrl);
   await expect(page.getByTestId("history-empty")).toBeVisible();
-  await page.goto("/");
+  await page.goto("/?tab=data");
   await expect(
     page.locator('[data-testid="voided-record"][data-record-collection="reports"]'),
   ).toContainText("Synthetic Wrong Lab");
 
   await page.goto(reportsUrl);
-  await expect(report).toContainText("This report is voided and does not count");
+  await expect(report).toContainText("這份報告已作廢，不列入計算");
   await page.getByTestId("restore-report-button").click();
-  await expect(report).toContainText("Health History now includes this report");
+  await expect(report).toContainText("健康歷程已包含這份報告");
   await expect(report).toContainText("920");
   await page.goto(historyUrl);
   await expect(page.getByTestId("history-item")).toHaveCount(1);
@@ -486,12 +482,7 @@ test("report navigation stays isolated to the selected Person", async ({
   const primaryPersonId = await primaryPerson.getAttribute("data-person-id");
   expect(primaryPersonId).not.toBeNull();
 
-  await page.getByTestId("person-form").getByLabel("Display name").fill("Other Report Person");
-  await page
-    .getByTestId("person-form")
-    .getByLabel("Relationship")
-    .selectOption("family");
-  await page.getByRole("button", { name: "Create Person" }).click();
+  await addPerson(page, "Other Report Person");
 
   const otherPerson = page.getByTestId("person-card").filter({
     hasText: "Other Report Person",
@@ -504,6 +495,7 @@ test("report navigation stays isolated to the selected Person", async ({
   const reportsLink = page.getByTestId("reports-link");
   const expectedReportsPath = `/reports?person_id=${encodeURIComponent(otherPersonId as string)}`;
   await expect(reportsLink).toHaveAttribute("href", expectedReportsPath);
+  await openTab(page, "資料");
   await reportsLink.click();
   await expect(page).toHaveURL(new RegExp(`${expectedReportsPath.replace("?", "\\?")}$`));
   await expect(page.getByTestId("reports-person-select")).toHaveValue(otherPersonId as string);

@@ -1,15 +1,18 @@
 import type { Person, SymptomLog } from "../../lib/api";
-import { localDateTimeInputValue } from "../../lib/format";
+import { formatDateTime, formatNumber, localDateTimeInputValue } from "../../lib/format.ts";
+import { strings } from "../../lib/strings.ts";
 import { symptomLabel, VoidNotice } from "../voided-records";
 import type { HomeData } from "./use-home-data";
 import type { RecordEntry } from "./use-record-entry";
+
+const t = strings.symptoms;
 
 // The same fields for a new symptom and for editing a saved one.
 function SymptomFields({ symptomLog }: { symptomLog?: SymptomLog }) {
   return (
     <>
       <label>
-        Symptom
+        {t.symptom}
         <input
           name="symptom"
           maxLength={120}
@@ -18,7 +21,7 @@ function SymptomFields({ symptomLog }: { symptomLog?: SymptomLog }) {
         />
       </label>
       <label>
-        Occurred at
+        {t.occurredAt}
         <input
           name="occurred_at"
           type="datetime-local"
@@ -27,7 +30,7 @@ function SymptomFields({ symptomLog }: { symptomLog?: SymptomLog }) {
         />
       </label>
       <label>
-        Severity (1-5)
+        {t.severity}
         <input
           name="severity"
           type="number"
@@ -38,7 +41,7 @@ function SymptomFields({ symptomLog }: { symptomLog?: SymptomLog }) {
         />
       </label>
       <label>
-        Duration (minutes, optional)
+        {t.duration}
         <input
           name="duration_minutes"
           type="number"
@@ -47,7 +50,7 @@ function SymptomFields({ symptomLog }: { symptomLog?: SymptomLog }) {
         />
       </label>
       <label>
-        Estimated start date (optional)
+        {t.startDate}
         <input
           name="estimated_start_date"
           type="date"
@@ -55,7 +58,7 @@ function SymptomFields({ symptomLog }: { symptomLog?: SymptomLog }) {
         />
       </label>
       <label>
-        Estimated duration (days, optional)
+        {t.durationDays}
         <input
           name="estimated_duration_days"
           type="number"
@@ -65,7 +68,7 @@ function SymptomFields({ symptomLog }: { symptomLog?: SymptomLog }) {
         />
       </label>
       <label>
-        Note
+        {strings.common.note}
         <input
           name="note"
           maxLength={2000}
@@ -85,8 +88,9 @@ export function LogSymptomCard({ person, home, records }: {
   const { createSymptomLog, symptomSaving } = records;
   return (
     <article className="card">
-      <h2>Log a symptom for {person.display_name}</h2>
+      <h2>{t.logTitle(person.display_name)}</h2>
       <form
+        id="log-symptom"
         key={person.id}
         onSubmit={createSymptomLog}
         data-testid="symptom-form"
@@ -97,10 +101,10 @@ export function LogSymptomCard({ person, home, records }: {
           disabled={symptomSaving || personRecordsLoading}
         >
           {symptomSaving
-            ? "Saving symptom…"
+            ? t.saving
             : personRecordsLoading
-              ? "Loading records…"
-              : "Save symptom"}
+              ? strings.common.loadingRecords
+              : t.save}
         </button>
       </form>
     </article>
@@ -123,7 +127,7 @@ export function SymptomListCard({ person, home, records }: {
   const { symptomSaving, voidSaving, setRecordVoided, updateSymptomLog } = records;
   return (
     <article className="card">
-      <h2>Symptom timeline for {person.display_name}</h2>
+      <h2>{t.listTitle(person.display_name)}</h2>
       {voidNotice?.collection === "symptoms" ? (
         <VoidNotice
           key={voidNotice.id}
@@ -134,12 +138,12 @@ export function SymptomListCard({ person, home, records }: {
       ) : null}
       <ul className="metrics" data-testid="symptom-list">
         {personRecordsLoading ? (
-          <li data-testid="symptom-loading">Loading symptoms…</li>
+          <li data-testid="symptom-loading">{t.loading}</li>
         ) : personRecordsError ? (
-          <li data-testid="symptom-load-error">Symptoms could not be loaded.</li>
+          <li data-testid="symptom-load-error">{t.loadFailed}</li>
         ) : symptomLogs.length === 0 ? (
           <li className="metric" data-testid="symptom-empty-state">
-            No symptoms recorded yet.
+            {t.empty}
           </li>
         ) : null}
         {symptomLogs.map((symptomLog) => (
@@ -151,15 +155,15 @@ export function SymptomListCard({ person, home, records }: {
           >
             <strong>{symptomLog.symptom}</strong>
             <span>
-              {new Date(symptomLog.occurred_at).toLocaleString()}
+              {formatDateTime(symptomLog.occurred_at)}
             </span>
             <ul className="metric-values">
-              <li>Severity {symptomLog.severity}/5</li>
+              <li>{t.severityValue(symptomLog.severity)}</li>
               {symptomLog.duration_minutes !== null ? (
-                <li>{symptomLog.duration_minutes} minutes</li>
+                <li>{t.minutes(formatNumber(symptomLog.duration_minutes))}</li>
               ) : null}
               {symptomLog.estimated_duration_days !== null ? (
-                <li>Estimated {symptomLog.estimated_duration_days} days</li>
+                <li>{t.estimatedDays(formatNumber(symptomLog.estimated_duration_days))}</li>
               ) : null}
             </ul>
             {symptomLog.note ? <p>{symptomLog.note}</p> : null}
@@ -171,7 +175,7 @@ export function SymptomListCard({ person, home, records }: {
                 <SymptomFields symptomLog={symptomLog} />
                 <div className="edit-actions">
                   <button type="submit" disabled={symptomSaving}>
-                    {symptomSaving ? "Saving…" : "Save changes"}
+                    {symptomSaving ? strings.common.saving : strings.common.saveChanges}
                   </button>
                   <button
                     className="secondary"
@@ -179,7 +183,7 @@ export function SymptomListCard({ person, home, records }: {
                     disabled={symptomSaving}
                     onClick={() => setEditingSymptomId(null)}
                   >
-                    Cancel
+                    {strings.common.cancel}
                   </button>
                 </div>
               </form>
@@ -192,7 +196,7 @@ export function SymptomListCard({ person, home, records }: {
                   disabled={symptomSaving}
                   onClick={() => setEditingSymptomId(symptomLog.id)}
                 >
-                  Edit symptom
+                  {t.edit}
                 </button>
                 <button
                   className="secondary"
@@ -210,7 +214,7 @@ export function SymptomListCard({ person, home, records }: {
                     )
                   }
                 >
-                  Void symptom
+                  {t.void}
                 </button>
               </div>
             )}

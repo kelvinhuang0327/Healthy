@@ -365,14 +365,22 @@ def _set_record_voided(
     authenticated: AuthenticatedSession,
     database_session: Session,
 ) -> RecordVoidStateSummary:
-    record = services.set_record_voided(
-        database_session,
-        owner_account_id=authenticated.account.id,
-        person_id=person_id,
-        collection=collection,
-        record_id=record_id,
-        voided_at=voided_at,
-    )
+    try:
+        record = services.set_record_voided(
+            database_session,
+            owner_account_id=authenticated.account.id,
+            person_id=person_id,
+            collection=collection,
+            record_id=record_id,
+            voided_at=voided_at,
+        )
+    except services.HealthReportRestoreConflictError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "A newer report from the same file is active. Void it before restoring this one."
+            ),
+        ) from error
     if record is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1777,7 +1785,7 @@ def confirm_report_intake(
     except services.ReportIntakeInvalidStateError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Only pending report intakes can be confirmed.",
+            detail=str(error),
         ) from error
     except services.ReportIntakeNoObservationsError as error:
         raise HTTPException(
@@ -1801,6 +1809,72 @@ def confirm_report_intake(
         )
     intake, _report = result
     return _report_intake_detail(intake)
+
+
+@router.post(
+    "/persons/{person_id}/report-intakes/{intake_id}/re-review",
+    response_model=ReportIntakeDetail,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_origin)],
+)
+def review_report_again(
+    person_id: uuid.UUID,
+    intake_id: uuid.UUID,
+    response: Response,
+    authenticated: Annotated[AuthenticatedSession, Depends(get_command_session)],
+    database_session: Annotated[Session, Depends(get_database_session)],
+) -> ReportIntakeDetail:
+    """Review a voided report's file again, starting from the last reviewed values.
+
+    The file itself is not kept. Uploading it again reads it again and opens the same
+    kind of re-review. Returns 200 with the re-review that is already in progress.
+    """
+    try:
+        result = services.review_report_again(
+            database_session,
+            owner_account_id=authenticated.account.id,
+            person_id=person_id,
+            intake_id=intake_id,
+            now=datetime.now(UTC),
+        )
+    except services.ReportIntakeInvalidStateError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except services.ReportIntakeIntegrityError as error:
+        raise HTTPException(
+            status_code=422, detail="The report intake could not be stored."
+        ) from error
+    if result is None:
+        raise HTTPException(status_code=404, detail="Report intake not found")
+    intake, is_existing = result
+    if is_existing:
+        response.status_code = status.HTTP_200_OK
+    return _report_intake_detail(intake)
+
+
+@router.post(
+    "/persons/{person_id}/report-intakes/{intake_id}/abandon",
+    response_model=ReportIntakeDetail,
+    dependencies=[Depends(require_origin)],
+)
+def abandon_report_re_review(
+    person_id: uuid.UUID,
+    intake_id: uuid.UUID,
+    authenticated: Annotated[AuthenticatedSession, Depends(get_command_session)],
+    database_session: Annotated[Session, Depends(get_database_session)],
+) -> ReportIntakeDetail:
+    """Drop a re-review that was not confirmed. Returns the voided review it came from."""
+    try:
+        previous = services.abandon_report_re_review(
+            database_session,
+            owner_account_id=authenticated.account.id,
+            person_id=person_id,
+            intake_id=intake_id,
+        )
+    except services.ReportIntakeInvalidStateError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    if previous is None:
+        raise HTTPException(status_code=404, detail="Report intake not found")
+    return _report_intake_detail(previous)
 
 
 @router.post(

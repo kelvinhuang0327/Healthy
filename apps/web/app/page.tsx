@@ -107,7 +107,7 @@ function HomeContent() {
                 <ReportLinksCard person={person} />
                 <CsvImportCard person={person} home={home} records={records} />
                 <VoidedRecordsCard
-                  personName={person.display_name}
+                  person={person}
                   records={home.voidedRecords}
                   loading={personRecordsLoading}
                   failed={personRecordsError}

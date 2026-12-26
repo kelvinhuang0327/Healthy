@@ -642,10 +642,14 @@ class HealthReportModel(Base):
             "status IN ('pending', 'confirmed')",
             name="ck_health_reports_status",
         ),
-        UniqueConstraint(
+        # A voided report keeps its row, and the same results may be confirmed again.
+        Index(
+            "uq_health_reports_person_active_sha256",
             "person_id",
             "canonical_sha256",
-            name="uq_health_reports_person_sha256",
+            unique=True,
+            postgresql_where=text("voided_at IS NULL"),
+            sqlite_where=text("voided_at IS NULL"),
         ),
         Index(
             "ix_health_reports_person_timeline",
@@ -742,11 +746,16 @@ class ReportIntakeModel(Base):
             "status <> 'confirmed' OR report_id IS NOT NULL",
             name="ck_report_intakes_confirmed_requires_report",
         ),
-        UniqueConstraint(
+        # One first review for each file, and one re-review after each voided review.
+        Index(
+            "uq_report_intakes_person_file_first_review",
             "person_id",
             "file_sha256",
-            name="uq_report_intakes_person_file_sha256",
+            unique=True,
+            postgresql_where=text("previous_intake_id IS NULL"),
+            sqlite_where=text("previous_intake_id IS NULL"),
         ),
+        Index("uq_report_intakes_previous_intake_id", "previous_intake_id", unique=True),
         Index(
             "ix_report_intakes_person_timeline",
             "person_id",
@@ -790,6 +799,11 @@ class ReportIntakeModel(Base):
         ForeignKey("health_reports.id", ondelete="CASCADE"),
         index=True,
     )
+    # The voided review of the same file that this one reviews again.
+    previous_intake_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("report_intakes.id", ondelete="CASCADE"),
+    )
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(),
         server_default=func.now(),
@@ -803,6 +817,12 @@ class ReportIntakeModel(Base):
 
     person: Mapped[Person] = orm_relationship(back_populates="report_intakes")
     report: Mapped[HealthReportModel | None] = orm_relationship()
+    next_intake: Mapped[ReportIntakeModel | None] = orm_relationship(
+        foreign_keys=previous_intake_id,
+        remote_side=previous_intake_id,
+        uselist=False,
+        viewonly=True,
+    )
     observations: Mapped[list[ReportIntakeObservationModel]] = orm_relationship(
         back_populates="intake",
         cascade="all, delete-orphan",
@@ -813,6 +833,10 @@ class ReportIntakeModel(Base):
     @property
     def report_voided_at(self) -> datetime | None:
         return None if self.report is None else self.report.voided_at
+
+    @property
+    def next_intake_id(self) -> uuid.UUID | None:
+        return None if self.next_intake is None else self.next_intake.id
 
     @property
     def error_code(self) -> str | None:

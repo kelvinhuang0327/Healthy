@@ -2550,6 +2550,19 @@
             "title": "Media Type",
             "type": "string"
           },
+          "next_intake_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The re-review of the same file that started from this voided review.",
+            "title": "Next Intake Id"
+          },
           "observations": {
             "items": {
               "$ref": "#/components/schemas/ReportIntakeObservationSummary"
@@ -2582,6 +2595,19 @@
             "format": "uuid",
             "title": "Person Id",
             "type": "string"
+          },
+          "previous_intake_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The voided review of the same file that this one reviews again.",
+            "title": "Previous Intake Id"
           },
           "report_id": {
             "anyOf": [
@@ -2660,6 +2686,8 @@
           "error_page",
           "report_id",
           "report_voided_at",
+          "previous_intake_id",
+          "next_intake_id",
           "created_at",
           "updated_at",
           "confirmed_at",
@@ -2964,6 +2992,19 @@
             "title": "Media Type",
             "type": "string"
           },
+          "next_intake_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The re-review of the same file that started from this voided review.",
+            "title": "Next Intake Id"
+          },
           "parser_metadata": {
             "additionalProperties": {
               "anyOf": [
@@ -2989,6 +3030,19 @@
             "format": "uuid",
             "title": "Person Id",
             "type": "string"
+          },
+          "previous_intake_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The voided review of the same file that this one reviews again.",
+            "title": "Previous Intake Id"
           },
           "report_id": {
             "anyOf": [
@@ -3067,6 +3121,8 @@
           "error_page",
           "report_id",
           "report_voided_at",
+          "previous_intake_id",
+          "next_intake_id",
           "created_at",
           "updated_at",
           "confirmed_at"
@@ -6199,6 +6255,94 @@
         "summary": "Patch Report Intake"
       }
     },
+    "/v1/persons/{person_id}/report-intakes/{intake_id}/abandon": {
+      "post": {
+        "description": "Drop a re-review that was not confirmed. Returns the voided review it came from.",
+        "operationId": "abandon_report_re_review_v1_persons__person_id__report_intakes__intake_id__abandon_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Person Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "intake_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Intake Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "healthy_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Healthy Csrf"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportIntakeDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "CookieSession": []
+          }
+        ],
+        "summary": "Abandon Report Re Review"
+      }
+    },
     "/v1/persons/{person_id}/report-intakes/{intake_id}/confirm": {
       "post": {
         "operationId": "confirm_report_intake_v1_persons__person_id__report_intakes__intake_id__confirm_post",
@@ -6284,6 +6428,94 @@
           }
         ],
         "summary": "Confirm Report Intake"
+      }
+    },
+    "/v1/persons/{person_id}/report-intakes/{intake_id}/re-review": {
+      "post": {
+        "description": "Review a voided report's file again, starting from the last reviewed values.\n\nThe file itself is not kept. Uploading it again reads it again and opens the same\nkind of re-review. Returns 200 with the re-review that is already in progress.",
+        "operationId": "review_report_again_v1_persons__person_id__report_intakes__intake_id__re_review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Person Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "intake_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Intake Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Csrf-Token"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "healthy_csrf",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Healthy Csrf"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportIntakeDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "CookieSession": []
+          }
+        ],
+        "summary": "Review Report Again"
       }
     },
     "/v1/persons/{person_id}/report-intakes/{intake_id}/retry": {

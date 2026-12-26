@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -9,6 +10,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import StaleDataError
 
 from healthy.application import external_imports, health_score_inputs, risk_alert_inputs
 from healthy.application.analytics import HealthAnalytics, build_health_analytics
@@ -125,6 +127,10 @@ class NotificationPreferenceInvalidStateError(Exception):
 
 
 class HealthReportIntegrityError(Exception):
+    pass
+
+
+class HealthReportRestoreConflictError(Exception):
     pass
 
 
@@ -414,8 +420,27 @@ def set_record_voided(
     )
     if record is None:
         return None
+    if voided_at is None and collection is RecordCollection.REPORTS:
+        _require_only_active_report(database_session, person.id, record.id)
     database_session.commit()
     return record
+
+
+def _require_only_active_report(
+    database_session: Session, person_id: uuid.UUID, report_id: uuid.UUID
+) -> None:
+    """Refuse a restore that would count one file, or the same results, twice."""
+    try:
+        # Writing first takes the database lock, so a re-review confirmed meanwhile is seen.
+        database_session.flush()
+    except IntegrityError as error:
+        database_session.rollback()
+        raise HealthReportRestoreConflictError from error
+    if HealthReportRepository.has_other_active_from_same_file(
+        database_session, person_id, report_id
+    ):
+        database_session.rollback()
+        raise HealthReportRestoreConflictError
 
 
 def list_voided_records(
@@ -1486,42 +1511,62 @@ def import_health_report(
     if person is None:
         return None
 
-    canonical_dict, sha256_hash = reports_domain.canonicalize_and_validate_report_json(raw_data)
-
-    existing = HealthReportRepository.find_by_sha256(database_session, person.id, sha256_hash)
-    if existing is not None:
-        return existing, True
-
     try:
-        obs_data_list = []
-        for obs in canonical_dict["observations"]:
-            obs_data_list.append(
-                {
-                    "code": obs["code"],
-                    "display_name": obs["display_name"],
-                    "value_numeric": obs.get("value_numeric"),
-                    "value_text": obs.get("value_text"),
-                    "unit": obs.get("unit"),
-                    "reference_range": obs.get("reference_range"),
-                    "observed_at": datetime.fromisoformat(obs["observed_at"]),
-                }
-            )
-        report = HealthReportRepository.create_report(
-            database_session,
-            person.id,
-            schema_version=canonical_dict["schema_version"],
-            source_name=canonical_dict["source_name"],
-            reported_at=datetime.fromisoformat(canonical_dict["reported_at"]),
-            canonical_sha256=sha256_hash,
-            observations=obs_data_list,
-        )
-        database_session.commit()
-        return report, False
+        report, is_duplicate = _add_health_report(database_session, person.id, raw_data)
+        if not is_duplicate:
+            database_session.commit()
+        return report, is_duplicate
     except IntegrityError as exc:
         database_session.rollback()
         raise HealthReportIntegrityError(
             "Failed to store health report due to database integrity constraints."
         ) from exc
+
+
+def _add_health_report(
+    database_session: Session,
+    person_id: uuid.UUID,
+    raw_data: Any,
+    *,
+    match_voided: bool = True,
+) -> tuple[HealthReportModel, bool]:
+    """Add a report without committing, or return the stored one with the same results.
+
+    A re-review ignores voided reports, because its owner asked for a new active one.
+    """
+    canonical_dict, sha256_hash = reports_domain.canonicalize_and_validate_report_json(raw_data)
+    find = (
+        HealthReportRepository.find_by_sha256
+        if match_voided
+        else HealthReportRepository.find_active_by_sha256
+    )
+    existing = find(database_session, person_id, sha256_hash)
+    if existing is not None:
+        return existing, True
+
+    obs_data_list = []
+    for obs in canonical_dict["observations"]:
+        obs_data_list.append(
+            {
+                "code": obs["code"],
+                "display_name": obs["display_name"],
+                "value_numeric": obs.get("value_numeric"),
+                "value_text": obs.get("value_text"),
+                "unit": obs.get("unit"),
+                "reference_range": obs.get("reference_range"),
+                "observed_at": datetime.fromisoformat(obs["observed_at"]),
+            }
+        )
+    report = HealthReportRepository.create_report(
+        database_session,
+        person_id,
+        schema_version=canonical_dict["schema_version"],
+        source_name=canonical_dict["source_name"],
+        reported_at=datetime.fromisoformat(canonical_dict["reported_at"]),
+        canonical_sha256=sha256_hash,
+        observations=obs_data_list,
+    )
+    return report, False
 
 
 def list_health_reports(
@@ -1568,6 +1613,54 @@ def confirm_health_report(
     return confirmed_report
 
 
+_INTAKE_CANDIDATE_FIELDS = (
+    "code",
+    "display_name",
+    "value_numeric",
+    "value_text",
+    "unit",
+    "reference_range",
+    "observed_at",
+    "parser_provenance",
+    "parser_confidence",
+)
+
+
+def _candidate_values(rows: Iterable[Any]) -> list[dict[str, Any]]:
+    """Copy candidates from a parsed file or from an earlier review."""
+    return [{name: getattr(row, name) for name in _INTAKE_CANDIDATE_FIELDS} for row in rows]
+
+
+@dataclass(frozen=True, slots=True)
+class _FileReviews:
+    """Where the reviews of one file stand: in progress, counting, and the newest one."""
+
+    pending: ReportIntakeModel | None
+    active: ReportIntakeModel | None
+    latest: ReportIntakeModel | None
+
+    @property
+    def to_review_again(self) -> ReportIntakeModel | None:
+        """The voided review a new one starts from, when nothing else is in its way."""
+        if self.pending is not None or self.active is not None or self.latest is None:
+            return None
+        return self.latest if self.latest.report_voided_at is not None else None
+
+
+def _file_reviews(
+    database_session: Session, person_id: uuid.UUID, file_sha256: str
+) -> _FileReviews:
+    intakes = ReportIntakeRepository.list_for_file(database_session, person_id, file_sha256)
+    return _FileReviews(
+        pending=next((row for row in intakes if row.status == "pending_review"), None),
+        active=next(
+            (row for row in intakes if row.status == "confirmed" and row.report_voided_at is None),
+            None,
+        ),
+        latest=next((row for row in intakes if row.next_intake_id is None), None),
+    )
+
+
 def create_report_intake(
     database_session: Session,
     *,
@@ -1578,6 +1671,10 @@ def create_report_intake(
     file_bytes: bytes,
     now: datetime,
 ) -> tuple[ReportIntakeModel, bool] | None:
+    """Review a new file, or review a file again when its report was voided.
+
+    Any other file that is already here returns the review it has.
+    """
     person = PersonRepository.get_for_owner(database_session, owner_account_id, person_id)
     if person is None:
         return None
@@ -1588,17 +1685,25 @@ def create_report_intake(
         file_bytes=file_bytes,
     )
     clean_filename = report_intakes_domain.sanitize_filename(filename)
-    fallback_source_name = report_intakes_domain.source_name_from_filename(clean_filename)
     file_sha256 = report_intakes_domain.sha256_for_bytes(file_bytes)
-    existing = ReportIntakeRepository.find_by_file_sha256(
-        database_session,
-        person.id,
-        file_sha256,
-    )
-    if existing is not None:
+    reviews = _file_reviews(database_session, person.id, file_sha256)
+    previous = reviews.to_review_again
+    existing = reviews.pending or reviews.active or reviews.latest
+    if existing is not None and previous is None:
         return existing, True
 
-    now_utc = now.astimezone(UTC)
+    values: dict[str, Any] = {
+        "source_filename": clean_filename,
+        "source_name": report_intakes_domain.source_name_from_filename(clean_filename)
+        if previous is None
+        else previous.source_name,
+        "media_type": normalized_media_type,
+        "extraction_method": extraction_method,
+        "page_count": None,
+        "extracted_character_count": None,
+        "reported_at": None if previous is None else previous.reported_at,
+        "error_message": None,
+    }
     try:
         parsed = report_intakes_domain.extract_and_parse(
             filename=clean_filename,
@@ -1606,82 +1711,141 @@ def create_report_intake(
             file_bytes=file_bytes,
         )
     except report_intakes_domain.ReportIntakeParserError as error:
-        try:
-            intake = ReportIntakeRepository.create_failed_intake(
-                database_session,
-                person.id,
-                source_filename=clean_filename,
-                source_name=fallback_source_name,
-                file_sha256=file_sha256,
-                media_type=normalized_media_type,
-                extraction_method=extraction_method,
-                parser_version=report_intakes_domain.PARSER_VERSION,
-                error_message=str(error),
-                created_at=now_utc,
-            )
-            database_session.commit()
-        except IntegrityError as integrity_error:
-            database_session.rollback()
-            existing = ReportIntakeRepository.find_by_file_sha256(
-                database_session,
-                person.id,
-                file_sha256,
-            )
-            if existing is not None:
-                return existing, True
-            raise ReportIntakeIntegrityError(
-                "Failed to store the report intake."
-            ) from integrity_error
-        return intake, False
+        # A file that cannot be read this time still opens the last reviewed values.
+        values["error_message"] = str(error)
+        observations = [] if previous is None else _candidate_values(previous.observations)
+    else:
+        values["source_name"] = (
+            report_intakes_domain.sanitize_source_name(parsed.source_name) or values["source_name"]
+        )
+        values["extraction_method"] = parsed.extraction_method
+        values["page_count"] = parsed.page_count
+        values["extracted_character_count"] = parsed.extracted_character_count
+        values["reported_at"] = parsed.reported_at or values["reported_at"]
+        observations = _candidate_values(parsed.observations)
 
-    observations = [
-        {
-            "code": observation.code,
-            "display_name": observation.display_name,
-            "value_numeric": observation.value_numeric,
-            "value_text": observation.value_text,
-            "unit": observation.unit,
-            "reference_range": observation.reference_range,
-            "observed_at": observation.observed_at,
-            "parser_provenance": observation.parser_provenance,
-            "parser_confidence": observation.parser_confidence,
-        }
-        for observation in parsed.observations
-    ]
-    parsed_source_name = report_intakes_domain.sanitize_source_name(parsed.source_name)
-    if not parsed_source_name:
-        parsed_source_name = fallback_source_name
+    failed = previous is None and values["error_message"] is not None
     try:
         intake = ReportIntakeRepository.create_intake(
             database_session,
             person.id,
-            source_filename=clean_filename,
-            source_name=parsed_source_name,
+            **values,
             file_sha256=file_sha256,
-            media_type=normalized_media_type,
-            extraction_method=parsed.extraction_method,
             parser_version=report_intakes_domain.PARSER_VERSION,
-            page_count=parsed.page_count,
-            extracted_character_count=parsed.extracted_character_count,
-            status="pending_review",
-            pending_review=True,
-            reported_at=parsed.reported_at,
-            error_message=None,
-            created_at=now_utc,
+            status="failed" if failed else "pending_review",
+            pending_review=not failed,
+            created_at=now.astimezone(UTC),
             observations=observations,
+            previous_intake_id=None if previous is None else previous.id,
         )
         database_session.commit()
     except IntegrityError as error:
-        database_session.rollback()
-        existing = ReportIntakeRepository.find_by_file_sha256(
+        return _review_stored_meanwhile(database_session, person_id, file_sha256, error), True
+    return intake, False
+
+
+def _review_stored_meanwhile(
+    database_session: Session,
+    person_id: uuid.UUID,
+    file_sha256: str,
+    error: IntegrityError,
+) -> ReportIntakeModel:
+    """Return the review that another request stored first for the same file."""
+    database_session.rollback()
+    database_session.expire_all()
+    reviews = _file_reviews(database_session, person_id, file_sha256)
+    existing = reviews.pending or reviews.active or reviews.latest
+    if existing is None:
+        raise ReportIntakeIntegrityError("Failed to store the report intake.") from error
+    return existing
+
+
+def review_report_again(
+    database_session: Session,
+    *,
+    owner_account_id: uuid.UUID,
+    person_id: uuid.UUID,
+    intake_id: uuid.UUID,
+    now: datetime,
+) -> tuple[ReportIntakeModel, bool] | None:
+    """Open a new review of a voided report's file from the last reviewed values.
+
+    The file itself is never kept, so reading it again needs a new upload. Returns the
+    review in progress, and True, when there already is one.
+    """
+    person = PersonRepository.get_for_owner(database_session, owner_account_id, person_id)
+    if person is None:
+        return None
+    intake = ReportIntakeRepository.get_for_person(database_session, person.id, intake_id)
+    if intake is None:
+        return None
+    if intake.report_voided_at is None:
+        raise ReportIntakeInvalidStateError("Only voided reports can be reviewed again.")
+    file_sha256 = intake.file_sha256
+    reviews = _file_reviews(database_session, person.id, file_sha256)
+    if reviews.pending is not None:
+        return reviews.pending, True
+    previous = reviews.to_review_again
+    if previous is None:
+        raise ReportIntakeInvalidStateError(
+            "Another report from the same file is active. Void it first."
+        )
+    if not previous.observations:
+        raise ReportIntakeInvalidStateError(
+            "The original file is not kept. Upload the same file to review it again."
+        )
+    try:
+        created = ReportIntakeRepository.create_intake(
             database_session,
             person.id,
-            file_sha256,
+            source_filename=previous.source_filename,
+            source_name=previous.source_name,
+            file_sha256=previous.file_sha256,
+            media_type=previous.media_type,
+            extraction_method=previous.extraction_method,
+            parser_version=previous.parser_version,
+            page_count=previous.page_count,
+            extracted_character_count=previous.extracted_character_count,
+            status="pending_review",
+            pending_review=True,
+            reported_at=previous.reported_at,
+            error_message=None,
+            created_at=now.astimezone(UTC),
+            observations=_candidate_values(previous.observations),
+            previous_intake_id=previous.id,
         )
-        if existing is not None:
-            return existing, True
-        raise ReportIntakeIntegrityError("Failed to store the report intake.") from error
-    return intake, False
+        database_session.commit()
+    except IntegrityError as error:
+        return (
+            _review_stored_meanwhile(database_session, person_id, file_sha256, error),
+            True,
+        )
+    return created, False
+
+
+def abandon_report_re_review(
+    database_session: Session,
+    *,
+    owner_account_id: uuid.UUID,
+    person_id: uuid.UUID,
+    intake_id: uuid.UUID,
+) -> ReportIntakeModel | None:
+    """Drop an unconfirmed re-review and return the voided review it came from."""
+    person = PersonRepository.get_for_owner(database_session, owner_account_id, person_id)
+    if person is None:
+        return None
+    intake = ReportIntakeRepository.get_for_person(database_session, person.id, intake_id)
+    if intake is None:
+        return None
+    previous_intake_id = intake.previous_intake_id
+    if previous_intake_id is None or not ReportIntakeRepository.delete_pending_re_review(
+        database_session, intake
+    ):
+        database_session.rollback()
+        raise ReportIntakeInvalidStateError("Only a re-review in progress can be abandoned.")
+    database_session.commit()
+    database_session.expunge_all()
+    return ReportIntakeRepository.get_for_person(database_session, person_id, previous_intake_id)
 
 
 def retry_report_intake(
@@ -1730,20 +1894,7 @@ def retry_report_intake(
             "pending_review": True,
             "error_message": None,
         }
-        observations = [
-            {
-                "code": row.code,
-                "display_name": row.display_name,
-                "value_numeric": row.value_numeric,
-                "value_text": row.value_text,
-                "unit": row.unit,
-                "reference_range": row.reference_range,
-                "observed_at": row.observed_at,
-                "parser_provenance": row.parser_provenance,
-                "parser_confidence": row.parser_confidence,
-            }
-            for row in parsed.observations
-        ]
+        observations = _candidate_values(parsed.observations)
     except report_intakes_domain.ReportIntakeParserError as error:
         values = {
             "media_type": normalized_media_type,
@@ -1845,6 +1996,10 @@ def update_report_intake(
         if isinstance(error, ValueError):
             raise ReportIntakeValidationError("The intake review data is invalid.") from error
         raise ReportIntakeIntegrityError("Failed to update the report intake.") from error
+    except StaleDataError:
+        # The re-review was abandoned while this edit was on its way.
+        database_session.rollback()
+        return None
     return updated
 
 
@@ -1909,35 +2064,54 @@ def confirm_report_intake(
     if intake.status != "pending_review":
         raise ReportIntakeInvalidStateError("Only pending report intakes can be confirmed.")
 
+    is_re_review = intake.previous_intake_id is not None
     payload = _canonical_payload_for_intake(intake)
     try:
-        result = import_health_report(
+        report, _is_duplicate = _add_health_report(
             database_session,
-            owner_account_id=owner_account_id,
-            person_id=person.id,
-            raw_data=payload,
+            person.id,
+            payload,
+            match_voided=not is_re_review,
         )
-        if result is None:
-            raise ReportIntakeIntegrityError("Person not found while confirming the intake.")
-        report, _is_duplicate = result
         confirmed_at = now.astimezone(UTC)
         HealthReportRepository.confirm_report(database_session, report, confirmed_at)
-        ReportIntakeRepository.mark_confirmed(
+        if not ReportIntakeRepository.mark_confirmed(
             database_session,
             intake,
             report=report,
             confirmed_at=confirmed_at,
-        )
+        ):
+            return _confirmed_meanwhile(database_session, person_id, intake_id)
+        # The writes above hold the database lock, so a restore finished meanwhile is seen.
+        if is_re_review and HealthReportRepository.has_active_from_other_review(
+            database_session, intake
+        ):
+            database_session.rollback()
+            raise ReportIntakeInvalidStateError(
+                "Another report from the same file is active. Void it first."
+            )
         database_session.commit()
     except reports_domain.InvalidReportSchemaError as error:
         database_session.rollback()
         raise ReportIntakeValidationError(
             "The reviewed observations failed report validation."
         ) from error
-    except HealthReportIntegrityError as error:
-        database_session.rollback()
-        raise ReportIntakeIntegrityError("The canonical report could not be stored.") from error
     except IntegrityError as error:
-        database_session.rollback()
-        raise ReportIntakeIntegrityError("The canonical report could not be stored.") from error
+        confirmed = _confirmed_meanwhile(database_session, person_id, intake_id)
+        if confirmed is None:
+            raise ReportIntakeIntegrityError("The canonical report could not be stored.") from error
+        return confirmed
+    database_session.expire(intake)
     return intake, report
+
+
+def _confirmed_meanwhile(
+    database_session: Session, person_id: uuid.UUID, intake_id: uuid.UUID
+) -> tuple[ReportIntakeModel, HealthReportModel] | None:
+    """Return what a competing confirmation of the same review stored, if anything."""
+    database_session.rollback()
+    database_session.expunge_all()
+    intake = ReportIntakeRepository.get_for_person(database_session, person_id, intake_id)
+    if intake is None or intake.report is None:
+        return None
+    return intake, intake.report

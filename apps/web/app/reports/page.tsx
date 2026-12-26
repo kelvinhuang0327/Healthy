@@ -123,6 +123,20 @@ function extractionMethodLabel(method: ReportIntake["extraction_method"]): strin
   return codeLabel(t.methods, method);
 }
 
+// Puts a review first in the list, and links it from the voided review it came from.
+function withReview(intakes: ReportIntake[], detail: ReportIntake): ReportIntake[] {
+  return [
+    detail,
+    ...intakes
+      .filter((intake) => intake.id !== detail.id)
+      .map((intake) =>
+        intake.id === detail.previous_intake_id
+          ? { ...intake, next_intake_id: detail.id }
+          : intake,
+      ),
+  ];
+}
+
 // The report date has no time, so it is shown as written instead of shifted to the
 // browser's timezone.
 function reportDate(value: string): string {
@@ -153,9 +167,12 @@ export default function ReportsPage() {
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [voidSaving, setVoidSaving] = useState(false);
+  const [reReviewSaving, setReReviewSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  // The voided report someone chose to review again on another page.
+  const requestedReportIdRef = useRef<string | null>(null);
   const selectionContextRef = useRef<SelectionContext>({
     personId: null,
     intakeId: null,
@@ -209,9 +226,9 @@ export default function ReportsPage() {
         if (cancelled) {
           return;
         }
-        const requestedPersonId = new URLSearchParams(
-          window.location.search,
-        ).get("person_id");
+        const query = new URLSearchParams(window.location.search);
+        const requestedPersonId = query.get("person_id");
+        requestedReportIdRef.current = query.get("report_id");
         const person =
           rows.find((candidate) => candidate.id === requestedPersonId) ??
           rows.find((candidate) => candidate.is_default) ??
@@ -258,11 +275,19 @@ export default function ReportsPage() {
         }
         setIntakes(rows);
         const currentIntakeId = selectionContextRef.current.intakeId;
+        const requestedReportId = requestedReportIdRef.current;
+        requestedReportIdRef.current = null;
+        const requestedIntake = requestedReportId
+          ? rows.find((intake) => intake.report_id === requestedReportId)
+          : undefined;
+        if (requestedReportId && !requestedIntake) {
+          setMessage(t.reReview.noUpload);
+        }
         const nextIntakeId = rows.some(
           (intake) => intake.id === currentIntakeId,
         )
           ? currentIntakeId
-          : (rows[0]?.id ?? null);
+          : (requestedIntake?.id ?? rows[0]?.id ?? null);
         if (nextIntakeId !== currentIntakeId) {
           setSelectionContext(requestPersonId, nextIntakeId);
           setSelectedIntakeId(nextIntakeId);
@@ -443,24 +468,18 @@ export default function ReportsPage() {
       if (fileInput) {
         fileInput.value = "";
       }
-      setIntakes((current) => [
-        detail,
-        ...current.filter((intake) => intake.id !== detail.id),
-      ]);
-      setSelectionContext(requestPersonId, detail.id);
-      setSelectedIntakeId(detail.id);
-      // Retry and duplicate uploads preserve the ID, so the selection effect
-      // will not run again. Hydrate from the server response immediately.
-      showReviewDetail(detail);
       setMessage(
         detail.status === "pending_review"
-          ? t.extracted
-          : detail.report_voided_at
-            ? t.skippedVoided
-            : detail.status === "confirmed"
-              ? t.alreadyConfirmed
-              : intakeError(detail),
+          ? detail.previous_intake_id
+            ? reReviewMessage(detail, t.reReview.uploaded)
+            : t.extracted
+          : detail.status === "confirmed"
+            ? t.alreadyConfirmed
+            : intakeError(detail),
       );
+      // Retry and duplicate uploads preserve the ID, so the selection effect
+      // will not run again. Hydrate from the server response immediately.
+      openReview(requestPersonId, detail);
       if (detail.status === "confirmed" && detail.report_id && !detail.report_voided_at) {
         const loadedContext = { ...selectionContextRef.current };
         try {
@@ -480,6 +499,78 @@ export default function ReportsPage() {
       if (isCurrentSelection(requestContext)) {
         setUploading(false);
       }
+    }
+  }
+
+  function openReview(personId: string, detail: ReportIntakeDetail) {
+    setIntakes((current) => withReview(current, detail));
+    setSelectionContext(personId, detail.id);
+    setSelectedIntakeId(detail.id);
+    showReviewDetail(detail);
+  }
+
+  function reReviewMessage(detail: ReportIntakeDetail, started: string): string {
+    if (intakes.some((intake) => intake.id === detail.id)) {
+      return t.reReview.alreadyOpen;
+    }
+    return detail.error_message
+      ? t.reReview.unreadable(intakeError(detail))
+      : started;
+  }
+
+  async function changeReReview(change: "start" | "abandon") {
+    const requestPersonId = selectedPersonId;
+    const requestIntakeId = selectedIntake?.id;
+    const requestContext = { ...selectionContextRef.current };
+    if (
+      reReviewSaving ||
+      !requestPersonId ||
+      !requestIntakeId ||
+      requestContext.personId !== requestPersonId ||
+      requestContext.intakeId !== requestIntakeId
+    ) {
+      return;
+    }
+    setReReviewSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const send =
+        change === "start" ? api.reviewReportAgain : api.abandonReportReReview;
+      const detail = await send(requestPersonId, requestIntakeId);
+      if (selectionContextRef.current.personId !== requestPersonId) {
+        return;
+      }
+      if (change === "abandon") {
+        setIntakes((current) =>
+          current
+            .filter((intake) => intake.id !== requestIntakeId)
+            .map((intake) => (intake.id === detail.id ? detail : intake)),
+        );
+      }
+      if (!isCurrentSelection(requestContext)) {
+        return;
+      }
+      if (change === "start") {
+        setMessage(reReviewMessage(detail, t.reReview.started));
+        openReview(requestPersonId, detail);
+      } else {
+        setMessage(t.reReview.abandoned);
+        setSelectionContext(requestPersonId, detail.id);
+        setSelectedIntakeId(detail.id);
+        showReviewDetail(detail);
+      }
+    } catch (reason) {
+      if (isCurrentSelection(requestContext)) {
+        setError(
+          errorText(
+            reason,
+            change === "start" ? t.reReview.startFailed : t.reReview.abandonFailed,
+          ),
+        );
+      }
+    } finally {
+      setReReviewSaving(false);
     }
   }
 
@@ -649,6 +740,66 @@ export default function ReportsPage() {
     } finally {
       setVoidSaving(false);
     }
+  }
+
+  // Opens the review before or after this one when the same file was reviewed again.
+  function renderReviewLinks(intake: ReportIntake) {
+    const { previous_intake_id: previous, next_intake_id: next } = intake;
+    return previous || next ? (
+      <div className="report-review-actions">
+        {previous ? (
+          <button
+            className="secondary"
+            type="button"
+            onClick={() => selectIntake(previous)}
+            data-testid="previous-review-button"
+          >
+            {t.reReview.previous}
+          </button>
+        ) : null}
+        {next ? (
+          <button
+            className="secondary"
+            type="button"
+            onClick={() => selectIntake(next)}
+            data-testid="next-review-button"
+          >
+            {t.reReview.next}
+          </button>
+        ) : null}
+      </div>
+    ) : null;
+  }
+
+  function renderStartReReview(intake: ReportIntake) {
+    if (!intake.report_voided_at || intake.next_intake_id) {
+      return null;
+    }
+    const otherActive = intakes.some(
+      (other) =>
+        other.file_sha256 === intake.file_sha256 &&
+        other.status === "confirmed" &&
+        !other.report_voided_at,
+    );
+    return otherActive ? (
+      <p className="muted" data-testid="re-review-unavailable">
+        {t.reReview.otherActive}
+      </p>
+    ) : (
+      <>
+        <p className="muted">{t.reReview.startHelp}</p>
+        <div className="report-review-actions">
+          <button
+            type="button"
+            disabled={reReviewSaving}
+            onClick={() => void changeReReview("start")}
+            data-testid="start-re-review-button"
+          >
+            {reReviewSaving ? t.reReview.starting : t.reReview.start}
+          </button>
+        </div>
+      </>
+    );
   }
 
   function renderIntakeCard(intake: ReportIntake) {
@@ -821,6 +972,17 @@ export default function ReportsPage() {
               <p className="review-warning" data-testid="report-review-warning">
                 {t.reviewWarning}
               </p>
+              {selectedIntake.previous_intake_id ? (
+                <div data-testid="re-review-note">
+                  <p>{t.reReview.note}</p>
+                  {selectedIntake.error_message ? (
+                    <p className="review-warning" data-testid="re-review-unreadable">
+                      {t.reReview.unreadable(intakeError(selectedIntake))}
+                    </p>
+                  ) : null}
+                  {renderReviewLinks(selectedIntake)}
+                </div>
+              ) : null}
               {repeatedNotices.length > 0 ? (
                 <ul className="review-warning" data-testid="report-repeat-warning">
                   {repeatedNotices.map((notice) => <li key={notice}>{notice}</li>)}
@@ -1031,7 +1193,7 @@ export default function ReportsPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={confirming || dirty}
+                    disabled={confirming || dirty || reReviewSaving}
                     onClick={() => void confirmReview()}
                     data-testid="report-review-confirm"
                   >
@@ -1044,6 +1206,22 @@ export default function ReportsPage() {
                   </p>
                 ) : null}
               </form>
+              {selectedIntake.previous_intake_id ? (
+                <>
+                  <p className="muted">{t.reReview.abandonHelp}</p>
+                  <div className="report-review-actions">
+                    <button
+                      className="secondary"
+                      type="button"
+                      disabled={reReviewSaving || saving || confirming}
+                      onClick={() => void changeReReview("abandon")}
+                      data-testid="abandon-re-review-button"
+                    >
+                      {reReviewSaving ? t.reReview.abandoning : t.reReview.abandon}
+                    </button>
+                  </div>
+                </>
+              ) : null}
             </section>
           ) : null}
 
@@ -1091,6 +1269,8 @@ export default function ReportsPage() {
                   {t.openHistory}
                 </Link>
               )}
+              {renderReviewLinks(selectedIntake)}
+              {renderStartReReview(selectedIntake)}
               <div className="report-review-actions">
                 <button
                   className="secondary"

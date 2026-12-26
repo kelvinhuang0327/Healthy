@@ -483,6 +483,8 @@ export type ReportIntake = {
   error_page: number | null;
   report_id: string | null;
   report_voided_at: string | null;
+  previous_intake_id: string | null;
+  next_intake_id: string | null;
   created_at: string;
   updated_at: string;
   confirmed_at: string | null;
@@ -759,6 +761,16 @@ export const api = {
   confirmReportIntake: (personId: string, intakeId: string) =>
     request<ReportIntakeDetail>(
       `/persons/${personId}/report-intakes/${intakeId}/confirm`,
+      { method: "POST" },
+    ),
+  reviewReportAgain: (personId: string, intakeId: string) =>
+    request<ReportIntakeDetail>(
+      `/persons/${personId}/report-intakes/${intakeId}/re-review`,
+      { method: "POST" },
+    ),
+  abandonReportReReview: (personId: string, intakeId: string) =>
+    request<ReportIntakeDetail>(
+      `/persons/${personId}/report-intakes/${intakeId}/abandon`,
       { method: "POST" },
     ),
   assistantToday: (personId: string) =>

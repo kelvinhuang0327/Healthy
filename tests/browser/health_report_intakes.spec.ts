@@ -446,11 +446,16 @@ test("a wrong confirmed report can be voided, stays voided on upload, and can be
   await expect(page.getByTestId("report-intake-card")).toContainText("已作廢");
   await expect(page.getByTestId("confirmed-report-history-link")).toHaveCount(0);
 
+  // The file opens a new review, but the voided report itself stays voided.
   await upload();
   await expect(page.getByTestId("report-intake-message")).toContainText(
-    "略過 1 份報告，因為你已經作廢它",
+    "重新讀取檔案並開始重新審核",
   );
+  await expect(page.getByTestId("report-intake-card")).toHaveCount(2);
+  await page.getByTestId("abandon-re-review-button").click();
+  await expect(page.getByTestId("report-intake-message")).toContainText("已放棄重新審核");
   await expect(page.getByTestId("report-intake-card")).toHaveCount(1);
+  await expect(report).toContainText("這份報告已作廢，不列入計算");
   await page.goto(historyUrl);
   await expect(page.getByTestId("history-empty")).toBeVisible();
   await page.goto("/?tab=data");
@@ -465,6 +470,74 @@ test("a wrong confirmed report can be voided, stays voided on upload, and can be
   await expect(report).toContainText("920");
   await page.goto(historyUrl);
   await expect(page.getByTestId("history-item")).toHaveCount(1);
+});
+
+test("a voided report is reviewed again, replaces the old one, and is counted once", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await register(page, `report-again-${Date.now()}@example.com`, "Report Again Owner");
+  const personId = await page.getByTestId("person-card").first().getAttribute("data-person-id");
+  await page.goto(`/reports?person_id=${personId}`);
+  await page.getByTestId("report-file-input").setInputFiles({
+    name: "misread-lab.pdf",
+    mimeType: "application/pdf",
+    buffer: syntheticPdf([
+      "Source: Synthetic Misread Lab",
+      "Report Date: 2026-09-01",
+      "Glucose: 920 mg/dL (65-99)",
+    ]),
+  });
+  await page.getByTestId("report-upload-button").click();
+  await page.getByTestId("report-review-confirm").click();
+  const report = page.getByTestId("confirmed-health-report");
+  await expect(report).toContainText("健康歷程已包含這份報告");
+  await expect(page.getByTestId("start-re-review-button")).toHaveCount(0);
+  await page.getByTestId("void-report-button").click();
+  await expect(report).toContainText("這份報告已作廢，不列入計算");
+
+  // The list of voided records leads to the same report.
+  await page.goto("/?tab=data");
+  await page.getByTestId("re-review-link").click();
+  await expect(report).toContainText("原始檔案不會保存");
+  await page.getByTestId("start-re-review-button").click();
+  await expect(page.getByTestId("report-intake-message")).toContainText("已開始重新審核");
+  await expect(page.getByTestId("re-review-note")).toBeVisible();
+  const cards = page.getByTestId("report-intake-card");
+  await expect(cards).toHaveCount(2);
+  const value = page.getByTestId("report-candidate-value");
+  await expect(value).toHaveValue("920");
+  await value.fill("92");
+  await page.getByTestId("report-review-save").click();
+  await expect(page.getByTestId("report-intake-message")).toContainText("已儲存");
+
+  // Going back to the voided report finds the review in progress instead of a second one.
+  await page.getByTestId("previous-review-button").click();
+  await expect(report).toContainText("920");
+  await expect(page.getByTestId("start-re-review-button")).toHaveCount(0);
+  await page.getByTestId("next-review-button").click();
+  await expect(value).toHaveValue("92");
+  await page.getByTestId("report-review-confirm").click();
+  await expect(report).toContainText("健康歷程已包含這份報告");
+  await expect(report).toContainText("Glucose：92 mg/dL");
+
+  // The old report cannot come back beside the new one.
+  await page.getByTestId("previous-review-button").click();
+  await expect(report).toContainText("這份報告已作廢，不列入計算");
+  await page.getByTestId("restore-report-button").click();
+  await expect(page.getByTestId("report-intake-error")).toContainText(
+    "同一個檔案已經有新的有效報告",
+  );
+  await expect(report).toContainText("這份報告已作廢，不列入計算");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBe(true);
+
+  await page.goto(`/history?person_id=${personId}`);
+  const history = page.getByTestId("history-item");
+  await expect(history).toHaveCount(1);
+  await expect(history).toContainText("92 mg/dL");
+  await expect(history).not.toContainText("920");
 });
 
 test("report navigation stays isolated to the selected Person", async ({

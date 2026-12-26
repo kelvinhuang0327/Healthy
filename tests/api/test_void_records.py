@@ -353,14 +353,23 @@ def _reimport_file(client: TestClient, person_id: str) -> tuple[str, Callable[[]
     assert confirmed["report_voided_at"] is None
 
     def again() -> str | None:
+        stored = client.get(path).json()
         response = _upload_pdf(client, person_id, REPORT_LINES, filename="renamed.pdf")
-        assert response.status_code == 200
-        assert response.json()["id"] == intake["id"]
+        if stored["report_voided_at"] is None:
+            assert response.status_code == 200
+            assert response.json() == stored
+        else:
+            # A voided report's file opens a new review. The report itself stays voided.
+            assert response.status_code == 201
+            assert response.json()["previous_intake_id"] == intake["id"]
+            assert response.json()["status"] == "pending_review"
+            review = f"/v1/persons/{person_id}/report-intakes/{response.json()['id']}"
+            assert _post(client, f"{review}/abandon", status=200) == stored
         # Confirming again reports the same state instead of bringing the report back.
-        assert _post(client, f"{path}/confirm", status=200) == response.json()
+        assert _post(client, f"{path}/confirm", status=200) == stored
         listed = client.get(f"/v1/persons/{person_id}/report-intakes").json()
-        assert [row["report_voided_at"] for row in listed] == [response.json()["report_voided_at"]]
-        return response.json()["report_voided_at"]
+        assert [row["report_voided_at"] for row in listed] == [stored["report_voided_at"]]
+        return stored["report_voided_at"]
 
     return confirmed["report_id"], again
 

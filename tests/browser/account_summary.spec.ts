@@ -147,7 +147,7 @@ test("Today and History download the selected person's escaped UTF-8 summary wit
   const externalRequests: string[] = [];
   local.on("request", (request) => { if (request.url().startsWith("http")) externalRequests.push(request.url()); });
   await local.goto(pathToFileURL(path).href);
-  await expect(local.getByRole("heading", { name: "Healthy health summary" })).toBeVisible();
+  await expect(local.getByRole("heading", { name: "Healthy 健康摘要" })).toBeVisible();
   expect(await local.evaluate(() => "exportInjected" in window)).toBe(false);
   expect(externalRequests).toEqual([]);
   await local.setViewportSize({ width: 390, height: 844 });
@@ -166,9 +166,9 @@ test("Today and History download the selected person's escaped UTF-8 summary wit
   await page.getByTestId("summary-export-link").click();
   const childHtml = await readFile((await (await childDownloadPromise).path())!, "utf8");
   expect(childHtml).toContain("另一合成人物");
-  expect(childHtml).toContain("No recorded metrics");
+  expect(childHtml).toContain("還沒有量測紀錄");
   expect(childHtml).not.toContain("中文合成備註");
-  expect(childHtml).toContain("insufficient data");
+  expect(childHtml).toContain("無法計算：資料不足");
   const foreign = await browser.newContext();
   try {
     await register(await foreign.newPage(), "Foreign synthetic owner");

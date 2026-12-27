@@ -196,6 +196,7 @@ export const strings = {
     recordedAt: (type: string, date: string) => `${type}，${date}`,
     voidedAt: (date: string) => `${date} 作廢`,
     restore: "復原",
+    reReview: "重新審核這份報告",
     notice: (label: string) => `已作廢 ${label}。紀錄還留著，但不再列入計算。`,
     undo: "復原",
     refreshFailed: (voided: boolean) =>
@@ -502,9 +503,8 @@ export const strings = {
       `${method} 第 ${page} 頁${region ? "圖片區" : ""}第 ${line} 行`,
     humanAdded: "人工新增",
     extracted: "已讀取報告。確認前請逐項核對。",
-    skippedVoided: "略過 1 份報告，因為你已經作廢它。它仍然是作廢的。要再使用，請在下面復原。",
     skippedMatching:
-      "略過 1 份報告，因為它和你作廢的報告相同。它仍然是作廢的。要再使用，請在下面復原。",
+      "略過 1 份報告，因為它和你作廢的報告相同。它仍然是作廢的。要再使用，請在下面復原或重新審核。",
     alreadyConfirmed: "這份報告已經確認過，核對後的數值沒有改變。",
     extractFailed: "無法讀取這份報告。",
     confirmedLoadFailed: "無法載入已確認的報告。請重新整理這個頁面再試一次。",
@@ -561,6 +561,29 @@ export const strings = {
     openHistory: "在健康歷程查看這份報告",
     void: "作廢報告",
     restore: "復原報告",
+    reReview: {
+      start: "重新審核",
+      starting: "正在開始重新審核…",
+      startHelp:
+        "「重新審核」會帶入上次核對的數值。原始檔案不會保存，要讓系統重新讀取檔案，請在上面重新上傳同一個檔案。",
+      started: "已開始重新審核，並帶入上次核對的數值。確認前請逐項核對。",
+      uploaded: "這份檔案的報告已作廢，所以重新讀取檔案並開始重新審核。確認前請逐項核對。",
+      alreadyOpen: "這份檔案正在重新審核，已打開目前的核對內容。",
+      unreadable: (reason: string) =>
+        `這次沒有讀出檔案內容，下面是上次核對的數值。原因：${reason}`,
+      startFailed: "無法開始重新審核，請再試一次。",
+      note: "這是重新審核。確認後會成為新的有效報告，之前作廢的報告會保留。",
+      abandon: "放棄重新審核",
+      abandoning: "正在放棄…",
+      abandonHelp: "放棄會刪除這次的核對內容，之前的報告不會改變。",
+      abandoned: "已放棄重新審核。之前的報告沒有改變。",
+      abandonFailed: "無法放棄重新審核，請再試一次。",
+      previous: "查看之前的報告",
+      next: "查看之後的重新審核",
+      otherActive: "同一個檔案已經有一份有效的報告，所以不能再重新審核這一份。",
+      noUpload:
+        "這份作廢的報告沒有上傳紀錄，也沒有保存原始檔案。要重新審核，請在下面重新上傳檔案。",
+    },
   },
 
   // Sentences the API writes in English, looked up by the code it sends with them.
@@ -691,6 +714,12 @@ export const strings = {
       current_password_incorrect: "目前的密碼不正確，或已經更改過。",
       email_reminder_requires_open_action: "只有待完成的行動可以設定電子郵件提醒。",
       email_reminder_unavailable: "目前無法使用電子郵件提醒。",
+      intake_active_report_exists: "同一個檔案已經有一份有效的報告。請先作廢那一份。",
+      intake_file_not_kept: "原始檔案沒有保存。請重新上傳同一個檔案，再重新審核。",
+      intake_not_re_review: "只有進行中的重新審核可以放棄。",
+      intake_not_voided: "只有已作廢的報告可以重新審核。",
+      report_restore_conflict:
+        "同一個檔案已經有新的有效報告。為了避免同一份檢驗值算兩次，請先作廢新的報告，再復原這一份。",
       intake_confirm_failed: "無法確認這份報告。",
       intake_date_required: "確認前必須填寫報告日期。",
       intake_not_failed: "只有讀取失敗的報告可以重試。",

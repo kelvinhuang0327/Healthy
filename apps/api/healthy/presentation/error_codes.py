@@ -10,6 +10,10 @@ ERROR_CODE_HEADER = "X-Healthy-Error-Code"
 ERROR_CODES: dict[str, str] = {
     "Action not found": "action_not_found",
     "At least one observation is required before confirmation.": "intake_observation_required",
+    "Another report from the same file is active. Void it first.": "intake_active_report_exists",
+    "A newer report from the same file is active. Void it before restoring this one.": (
+        "report_restore_conflict"
+    ),
     "A report date is required before confirmation.": "intake_date_required",
     "A report source is required before confirmation.": "intake_source_required",
     "A report source must contain visible characters.": "intake_source_blank",
@@ -28,9 +32,11 @@ ERROR_CODES: dict[str, str] = {
     "Metric not found": "metric_not_found",
     "New password must differ from current password": "password_unchanged",
     "Only PDF, JPEG, and PNG report files are supported.": "upload_type_unsupported",
+    "Only a re-review in progress can be abandoned.": "intake_not_re_review",
     "Only failed report intakes can be retried.": "intake_not_failed",
     "Only pending report intakes can be confirmed.": "intake_not_pending_confirm",
     "Only pending report intakes can be edited.": "intake_not_pending_edit",
+    "Only voided reports can be reviewed again.": "intake_not_voided",
     "Origin rejected": "origin_rejected",
     "Outcome not found": "outcome_not_found",
     "Person not found": "person_not_found",
@@ -45,6 +51,9 @@ ERROR_CODES: dict[str, str] = {
     "The canonical report could not be confirmed.": "intake_confirm_failed",
     "The file content does not match its declared type.": "upload_type_mismatch",
     "The intake review data is invalid.": "intake_review_invalid",
+    "The original file is not kept. Upload the same file to review it again.": (
+        "intake_file_not_kept"
+    ),
     "The report file is larger than the 10 MB limit.": "upload_too_large",
     "The report intake could not be stored.": "intake_store_failed",
     "The report intake could not be updated.": "intake_update_failed",

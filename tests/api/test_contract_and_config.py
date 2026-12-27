@@ -53,6 +53,8 @@ def test_openapi_has_only_approved_product_endpoints_and_cookie_auth() -> None:
         "/v1/persons/{person_id}/report-intakes/{intake_id}",
         "/v1/persons/{person_id}/report-intakes/{intake_id}/confirm",
         "/v1/persons/{person_id}/report-intakes/{intake_id}/retry",
+        "/v1/persons/{person_id}/report-intakes/{intake_id}/re-review",
+        "/v1/persons/{person_id}/report-intakes/{intake_id}/abandon",
         "/v1/persons/{person_id}/summary-export",
         "/v1/persons/{person_id}/assistant/today",
         "/v1/persons/{person_id}/reminders/due",
@@ -124,6 +126,8 @@ def test_openapi_has_only_approved_product_endpoints_and_cookie_auth() -> None:
         ("PATCH", "/v1/persons/{person_id}/report-intakes/{intake_id}"),
         ("POST", "/v1/persons/{person_id}/report-intakes/{intake_id}/confirm"),
         ("POST", "/v1/persons/{person_id}/report-intakes/{intake_id}/retry"),
+        ("POST", "/v1/persons/{person_id}/report-intakes/{intake_id}/re-review"),
+        ("POST", "/v1/persons/{person_id}/report-intakes/{intake_id}/abandon"),
         ("GET", "/v1/persons/{person_id}/summary-export"),
         ("GET", "/v1/persons/{person_id}/assistant/today"),
         ("GET", "/v1/persons/{person_id}/reminders/due"),
@@ -406,13 +410,29 @@ def test_migration_created_required_database_constraints_and_indexes(database: D
         "reported_at",
         "error_message",
         "report_id",
+        "previous_intake_id",
         "created_at",
         "updated_at",
         "confirmed_at",
     }
-    assert {
-        constraint["name"] for constraint in inspector.get_unique_constraints("report_intakes")
-    } >= {"uq_report_intakes_person_file_sha256"}
+    # Uniqueness that leaves room for a re-review: one active report and one open chain.
+    unique_indexes = {
+        index["name"]: (index["column_names"], str(index["dialect_options"].get("sqlite_where")))
+        for table in ("health_reports", "report_intakes")
+        for index in inspector.get_indexes(table)
+        if index["unique"]
+    }
+    assert unique_indexes == {
+        "uq_health_reports_person_active_sha256": (
+            ["person_id", "canonical_sha256"],
+            "voided_at IS NULL",
+        ),
+        "uq_report_intakes_person_file_first_review": (
+            ["person_id", "file_sha256"],
+            "previous_intake_id IS NULL",
+        ),
+        "uq_report_intakes_previous_intake_id": (["previous_intake_id"], "None"),
+    }
     assert {
         constraint["name"] for constraint in inspector.get_check_constraints("report_intakes")
     } >= {
@@ -424,6 +444,7 @@ def test_migration_created_required_database_constraints_and_indexes(database: D
     assert {foreign_key["referred_table"] for foreign_key in report_intake_foreign_keys} == {
         "health_reports",
         "persons",
+        "report_intakes",
     }
     assert {
         foreign_key["options"].get("ondelete") for foreign_key in report_intake_foreign_keys

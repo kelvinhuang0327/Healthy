@@ -1004,12 +1004,81 @@ class HealthReportRepository:
         person_id: uuid.UUID,
         canonical_sha256: str,
     ) -> HealthReportModel | None:
-        """Match voided reports too, so importing one again cannot bring it back."""
-        statement = records_including_voided(HealthReportModel).where(
-            HealthReportModel.person_id == person_id,
-            HealthReportModel.canonical_sha256 == canonical_sha256,
+        """Match voided reports too, so importing one again cannot bring it back.
+
+        After a re-review the same results can be stored twice. The active report wins.
+        """
+        statement = (
+            records_including_voided(HealthReportModel)
+            .where(
+                HealthReportModel.person_id == person_id,
+                HealthReportModel.canonical_sha256 == canonical_sha256,
+            )
+            .order_by(
+                HealthReportModel.voided_at.is_not(None),
+                HealthReportModel.created_at.desc(),
+                HealthReportModel.id.desc(),
+            )
+            .limit(1)
         )
         return database_session.scalar(statement)
+
+    @staticmethod
+    def find_active_by_sha256(
+        database_session: Session,
+        person_id: uuid.UUID,
+        canonical_sha256: str,
+    ) -> HealthReportModel | None:
+        return database_session.scalar(
+            active_records(HealthReportModel).where(
+                HealthReportModel.person_id == person_id,
+                HealthReportModel.canonical_sha256 == canonical_sha256,
+            )
+        )
+
+    @staticmethod
+    def has_other_active_from_same_file(
+        database_session: Session,
+        person_id: uuid.UUID,
+        report_id: uuid.UUID,
+    ) -> bool:
+        """Whether a file behind this report also stands behind another active report."""
+        files = select(ReportIntakeModel.file_sha256).where(
+            ReportIntakeModel.person_id == person_id,
+            ReportIntakeModel.report_id == report_id,
+        )
+        others = select(ReportIntakeModel.report_id).where(
+            ReportIntakeModel.person_id == person_id,
+            ReportIntakeModel.file_sha256.in_(files),
+            ReportIntakeModel.report_id != report_id,
+        )
+        statement = (
+            active_records(HealthReportModel)
+            .where(HealthReportModel.person_id == person_id, HealthReportModel.id.in_(others))
+            .with_only_columns(HealthReportModel.id)
+            .limit(1)
+        )
+        return database_session.scalar(statement) is not None
+
+    @staticmethod
+    def has_active_from_other_review(
+        database_session: Session,
+        intake: ReportIntakeModel,
+    ) -> bool:
+        """Whether another review of this intake's file already has an active report."""
+        others = select(ReportIntakeModel.report_id).where(
+            ReportIntakeModel.person_id == intake.person_id,
+            ReportIntakeModel.file_sha256 == intake.file_sha256,
+            ReportIntakeModel.id != intake.id,
+            ReportIntakeModel.report_id.is_not(None),
+        )
+        statement = (
+            active_records(HealthReportModel)
+            .where(HealthReportModel.id.in_(others))
+            .with_only_columns(HealthReportModel.id)
+            .limit(1)
+        )
+        return database_session.scalar(statement) is not None
 
     @staticmethod
     def create_report(
@@ -1143,20 +1212,26 @@ class HealthReportRepository:
 
 class ReportIntakeRepository:
     @staticmethod
-    def find_by_file_sha256(
+    def list_for_file(
         database_session: Session,
         person_id: uuid.UUID,
         file_sha256: str,
-    ) -> ReportIntakeModel | None:
+    ) -> list[ReportIntakeModel]:
+        """Every review of one file. Voided ones have at most one re-review each."""
         statement = (
             select(ReportIntakeModel)
             .where(
                 ReportIntakeModel.person_id == person_id,
                 ReportIntakeModel.file_sha256 == file_sha256,
             )
-            .options(selectinload(ReportIntakeModel.observations))
+            .options(
+                selectinload(ReportIntakeModel.observations),
+                joinedload(ReportIntakeModel.report),
+                selectinload(ReportIntakeModel.next_intake),
+            )
+            .order_by(ReportIntakeModel.created_at, ReportIntakeModel.id)
         )
-        return database_session.scalar(statement)
+        return list(database_session.scalars(statement))
 
     @staticmethod
     def create_intake(
@@ -1177,6 +1252,7 @@ class ReportIntakeRepository:
         error_message: str | None,
         created_at: datetime,
         observations: list[dict[str, Any]],
+        previous_intake_id: uuid.UUID | None = None,
     ) -> ReportIntakeModel:
         intake = ReportIntakeModel(
             person_id=person_id,
@@ -1194,6 +1270,7 @@ class ReportIntakeRepository:
             error_message=error_message,
             created_at=created_at,
             updated_at=created_at,
+            previous_intake_id=previous_intake_id,
         )
         database_session.add(intake)
         database_session.flush()
@@ -1269,39 +1346,6 @@ class ReportIntakeRepository:
         return True
 
     @staticmethod
-    def create_failed_intake(
-        database_session: Session,
-        person_id: uuid.UUID,
-        *,
-        source_filename: str,
-        source_name: str,
-        file_sha256: str,
-        media_type: str,
-        extraction_method: str,
-        parser_version: str,
-        error_message: str,
-        created_at: datetime,
-    ) -> ReportIntakeModel:
-        return ReportIntakeRepository.create_intake(
-            database_session,
-            person_id,
-            source_filename=source_filename,
-            source_name=source_name,
-            file_sha256=file_sha256,
-            media_type=media_type,
-            extraction_method=extraction_method,
-            parser_version=parser_version,
-            page_count=None,
-            extracted_character_count=None,
-            status="failed",
-            pending_review=False,
-            reported_at=None,
-            error_message=error_message,
-            created_at=created_at,
-            observations=[],
-        )
-
-    @staticmethod
     def list_for_person(
         database_session: Session,
         person_id: uuid.UUID,
@@ -1312,6 +1356,7 @@ class ReportIntakeRepository:
             .options(
                 selectinload(ReportIntakeModel.observations),
                 joinedload(ReportIntakeModel.report),
+                selectinload(ReportIntakeModel.next_intake),
             )
             .order_by(ReportIntakeModel.created_at.desc(), ReportIntakeModel.id.desc())
         )
@@ -1407,12 +1452,42 @@ class ReportIntakeRepository:
         *,
         report: HealthReportModel,
         confirmed_at: datetime,
-    ) -> ReportIntakeModel:
-        intake.status = "confirmed"
-        intake.pending_review = False
-        intake.report_id = report.id
-        intake.report = report
-        intake.confirmed_at = confirmed_at
-        intake.updated_at = confirmed_at
-        database_session.add(intake)
-        return intake
+    ) -> bool:
+        """Confirm the intake unless another request confirmed or abandoned it first."""
+        matched = database_session.scalar(
+            update(ReportIntakeModel)
+            .where(
+                ReportIntakeModel.id == intake.id,
+                ReportIntakeModel.person_id == intake.person_id,
+                ReportIntakeModel.status == "pending_review",
+            )
+            .values(
+                status="confirmed",
+                pending_review=False,
+                report_id=report.id,
+                confirmed_at=confirmed_at,
+                updated_at=confirmed_at,
+            )
+            .returning(ReportIntakeModel.id)
+            .execution_options(synchronize_session=False)
+        )
+        return matched is not None
+
+    @staticmethod
+    def delete_pending_re_review(
+        database_session: Session,
+        intake: ReportIntakeModel,
+    ) -> bool:
+        """Delete an unconfirmed re-review with its candidates. Nothing else can match."""
+        matched = database_session.scalar(
+            delete(ReportIntakeModel)
+            .where(
+                ReportIntakeModel.id == intake.id,
+                ReportIntakeModel.person_id == intake.person_id,
+                ReportIntakeModel.status == "pending_review",
+                ReportIntakeModel.previous_intake_id.is_not(None),
+            )
+            .returning(ReportIntakeModel.id)
+            .execution_options(synchronize_session=False)
+        )
+        return matched is not None

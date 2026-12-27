@@ -22,5 +22,5 @@ class NotificationFailureCode(StrEnum):
     STALE_CLAIM = "stale_claim"
 
 
-GENERIC_EMAIL_SUBJECT = "Healthy reminder"
-GENERIC_EMAIL_BODY = "You have a reminder waiting in Healthy. Open Healthy to review it."
+GENERIC_EMAIL_SUBJECT = "Healthy 提醒"
+GENERIC_EMAIL_BODY = "你有一則提醒在 Healthy 等你查看。請打開 Healthy 查看。"

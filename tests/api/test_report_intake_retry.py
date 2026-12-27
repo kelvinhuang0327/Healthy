@@ -152,8 +152,7 @@ def test_real_chinese_ocr_recovers_after_restart_and_exports_only_human_correcte
         assert intake["report_id"] is None
         assert intake["observations"][0]["value_numeric"] == 92
         assert (
-            "No confirmed lab report"
-            in restarted.get(f"/v1/persons/{person_id}/summary-export").text
+            "沒有已確認的健檢報告" in restarted.get(f"/v1/persons/{person_id}/summary-export").text
         )
         assert retry(restarted, person_id, intake["id"], content).status_code == 409
         confirmed = confirm_with_correction(restarted, person_id, intake)

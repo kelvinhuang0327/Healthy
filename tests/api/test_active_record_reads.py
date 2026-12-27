@@ -32,8 +32,9 @@ MAY_SEE_VOIDED = {
     "HealthMetricRepository.voided_source_fingerprints",
     "HealthReportRepository.find_by_sha256",
     "ReportIntakeRepository.list_for_person",
-    "ReportIntakeRepository.mark_confirmed",
+    "ReportIntakeRepository.list_for_file",
     "confirm_report_intake",
+    "_confirmed_meanwhile",
 }
 
 SOURCES = sorted(

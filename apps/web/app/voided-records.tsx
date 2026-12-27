@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 import type {
   HealthMetric,
+  Person,
   RecordCollection,
   SymptomLog,
   VoidedRecords,
@@ -60,14 +62,14 @@ export function VoidNotice({
 }
 
 export function VoidedRecordsCard({
-  personName,
+  person,
   records,
   loading,
   failed,
   busy,
   onRestore,
 }: {
-  personName: string;
+  person: Person;
   records: VoidedRecords | null;
   loading: boolean;
   failed: boolean;
@@ -102,7 +104,7 @@ export function VoidedRecordsCard({
 
   return (
     <article className="card" data-testid="voided-records-card">
-      <h2>{t.title(personName)}</h2>
+      <h2>{t.title(person.display_name)}</h2>
       <p className="muted">{t.help}</p>
       <ul className="metrics" data-testid="voided-list">
         {loading ? (
@@ -136,6 +138,15 @@ export function VoidedRecordsCard({
             >
               {t.restore}
             </button>
+            {row.collection === "reports" ? (
+              <Link
+                className="history-link"
+                href={`/reports?person_id=${encodeURIComponent(person.id)}&report_id=${encodeURIComponent(row.id)}`}
+                data-testid="re-review-link"
+              >
+                {t.reReview}
+              </Link>
+            ) : null}
           </li>
         ))}
       </ul>

@@ -862,6 +862,12 @@ class ReportIntakeSummary(BaseModel):
     report_voided_at: datetime | None = Field(
         description="When the confirmed report was voided. Null while it still counts."
     )
+    previous_intake_id: uuid.UUID | None = Field(
+        description="The voided review of the same file that this one reviews again."
+    )
+    next_intake_id: uuid.UUID | None = Field(
+        description="The re-review of the same file that started from this voided review."
+    )
     created_at: datetime
     updated_at: datetime
     confirmed_at: datetime | None

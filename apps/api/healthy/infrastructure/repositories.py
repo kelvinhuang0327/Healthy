@@ -18,6 +18,15 @@ from healthy.domain.external_imports import (
 )
 from healthy.domain.identity import AccountStatus
 from healthy.domain.notifications import NotificationChannel, NotificationDeliveryStatus
+from healthy.domain.records import RecordCollection
+from healthy.infrastructure.active_records import (
+    RECORD_MODELS,
+    VoidableRecord,
+    active_records,
+    active_report_observations,
+    records_including_voided,
+    voided_records,
+)
 from healthy.infrastructure.models import (
     Account,
     HealthAction,
@@ -90,6 +99,44 @@ class PersonRepository:
         return person
 
 
+class RecordVoidRepository:
+    @staticmethod
+    def set_voided_at(
+        database_session: Session,
+        person_id: uuid.UUID,
+        collection: RecordCollection,
+        record_id: uuid.UUID,
+        voided_at: datetime | None,
+    ) -> VoidableRecord | None:
+        model = RECORD_MODELS[collection]
+        record = database_session.scalar(
+            records_including_voided(model).where(
+                model.id == record_id,
+                model.person_id == person_id,
+            )
+        )
+        if record is None:
+            return None
+        # Repeating a void keeps the first time, so the response does not change.
+        if voided_at is None or record.voided_at is None:
+            record.voided_at = voided_at
+        return record
+
+    @staticmethod
+    def list_voided_for_person(
+        database_session: Session,
+        person_id: uuid.UUID,
+        collection: RecordCollection,
+    ) -> list[VoidableRecord]:
+        model = RECORD_MODELS[collection]
+        statement = (
+            voided_records(model)
+            .where(model.person_id == person_id)
+            .order_by(model.voided_at.desc(), model.id.desc())
+        )
+        return list(database_session.scalars(statement))
+
+
 class HealthMetricRepository:
     @staticmethod
     def create_for_person(
@@ -140,39 +187,56 @@ class HealthMetricRepository:
                 unique_rows.append(row)
 
         inserted_count = 0
-        conflict_columns = [
-            HealthMetric.person_id,
-            HealthMetric.source_type,
-            HealthMetric.source_record_fingerprint,
-        ]
 
         for row in unique_rows:
-            statement = sqlite_insert(HealthMetric).values(
-                id=uuid.uuid4(),
-                person_id=person_id,
-                recorded_at=row.recorded_at,
-                systolic_bp_mm_hg=row.systolic_bp_mm_hg,
-                diastolic_bp_mm_hg=row.diastolic_bp_mm_hg,
-                heart_rate_bpm=row.heart_rate_bpm,
-                steps=row.steps,
-                weight_kg=row.weight_kg,
-                blood_glucose_mg_dl=row.blood_glucose_mg_dl,
-                sleep_hours=row.sleep_hours,
-                note=row.note,
-                source_type=SOURCE_TYPE_EXTERNAL_CSV,
-                source_record_fingerprint=row.source_record_fingerprint,
+            statement = (
+                sqlite_insert(HealthMetric)
+                .values(
+                    id=uuid.uuid4(),
+                    person_id=person_id,
+                    recorded_at=row.recorded_at,
+                    systolic_bp_mm_hg=row.systolic_bp_mm_hg,
+                    diastolic_bp_mm_hg=row.diastolic_bp_mm_hg,
+                    heart_rate_bpm=row.heart_rate_bpm,
+                    steps=row.steps,
+                    weight_kg=row.weight_kg,
+                    blood_glucose_mg_dl=row.blood_glucose_mg_dl,
+                    sleep_hours=row.sleep_hours,
+                    note=row.note,
+                    source_type=SOURCE_TYPE_EXTERNAL_CSV,
+                    source_record_fingerprint=row.source_record_fingerprint,
+                )
+                .on_conflict_do_nothing(
+                    index_elements=[
+                        HealthMetric.person_id,
+                        HealthMetric.source_type,
+                        HealthMetric.source_record_fingerprint,
+                    ],
+                )
+                .returning(HealthMetric.id)
             )
-            statement = statement.on_conflict_do_nothing(
-                index_elements=conflict_columns,
-            )
-            result = database_session.execute(
-                statement.returning(HealthMetric.id)
-            ).scalar_one_or_none()
+            result = database_session.execute(statement).scalar_one_or_none()
             if result is not None:
                 inserted_count += 1
 
         database_session.flush()
         return inserted_count
+
+    @staticmethod
+    def voided_source_fingerprints(
+        database_session: Session,
+        person_id: uuid.UUID,
+    ) -> set[str]:
+        """Identify imported rows that a repeated import must keep voided."""
+        statement = (
+            voided_records(HealthMetric)
+            .where(
+                HealthMetric.person_id == person_id,
+                HealthMetric.source_type == SOURCE_TYPE_EXTERNAL_CSV,
+            )
+            .with_only_columns(HealthMetric.source_record_fingerprint)
+        )
+        return {value for value in database_session.scalars(statement) if value is not None}
 
     @staticmethod
     def import_external_rows(
@@ -189,7 +253,7 @@ class HealthMetricRepository:
     @staticmethod
     def list_for_person(database_session: Session, person_id: uuid.UUID) -> list[HealthMetric]:
         statement = (
-            select(HealthMetric)
+            active_records(HealthMetric)
             .where(HealthMetric.person_id == person_id)
             .order_by(
                 HealthMetric.recorded_at.desc(),
@@ -205,7 +269,7 @@ class HealthMetricRepository:
         person_id: uuid.UUID,
         metric_id: uuid.UUID,
     ) -> HealthMetric | None:
-        statement = select(HealthMetric).where(
+        statement = active_records(HealthMetric).where(
             HealthMetric.id == metric_id,
             HealthMetric.person_id == person_id,
         )
@@ -251,7 +315,7 @@ class HealthMetricRepository:
         person_id: uuid.UUID,
     ) -> HealthMetric | None:
         statement = (
-            select(HealthMetric)
+            active_records(HealthMetric)
             .where(HealthMetric.person_id == person_id)
             .order_by(
                 HealthMetric.recorded_at.desc(),
@@ -265,9 +329,9 @@ class HealthMetricRepository:
     @staticmethod
     def count_for_person(database_session: Session, person_id: uuid.UUID) -> int:
         statement = (
-            select(func.count())
-            .select_from(HealthMetric)
+            active_records(HealthMetric)
             .where(HealthMetric.person_id == person_id)
+            .with_only_columns(func.count())
         )
         return database_session.scalar(statement) or 0
 
@@ -302,7 +366,7 @@ class SymptomLogRepository:
     @staticmethod
     def list_for_person(database_session: Session, person_id: uuid.UUID) -> list[SymptomLog]:
         statement = (
-            select(SymptomLog)
+            active_records(SymptomLog)
             .where(SymptomLog.person_id == person_id)
             .order_by(
                 SymptomLog.occurred_at.desc(),
@@ -318,7 +382,7 @@ class SymptomLogRepository:
         person_id: uuid.UUID,
         symptom_id: uuid.UUID,
     ) -> SymptomLog | None:
-        statement = select(SymptomLog).where(
+        statement = active_records(SymptomLog).where(
             SymptomLog.id == symptom_id,
             SymptomLog.person_id == person_id,
         )
@@ -361,7 +425,7 @@ class SymptomLogRepository:
         since: datetime,
     ) -> list[SymptomLog]:
         statement = (
-            select(SymptomLog)
+            active_records(SymptomLog)
             .where(
                 SymptomLog.person_id == person_id,
                 SymptomLog.occurred_at >= since,
@@ -377,7 +441,9 @@ class SymptomLogRepository:
     @staticmethod
     def count_for_person(database_session: Session, person_id: uuid.UUID) -> int:
         statement = (
-            select(func.count()).select_from(SymptomLog).where(SymptomLog.person_id == person_id)
+            active_records(SymptomLog)
+            .where(SymptomLog.person_id == person_id)
+            .with_only_columns(func.count())
         )
         return database_session.scalar(statement) or 0
 
@@ -938,7 +1004,8 @@ class HealthReportRepository:
         person_id: uuid.UUID,
         canonical_sha256: str,
     ) -> HealthReportModel | None:
-        statement = select(HealthReportModel).where(
+        """Match voided reports too, so importing one again cannot bring it back."""
+        statement = records_including_voided(HealthReportModel).where(
             HealthReportModel.person_id == person_id,
             HealthReportModel.canonical_sha256 == canonical_sha256,
         )
@@ -988,7 +1055,7 @@ class HealthReportRepository:
         person_id: uuid.UUID,
     ) -> list[HealthReportModel]:
         statement = (
-            select(HealthReportModel)
+            active_records(HealthReportModel)
             .where(HealthReportModel.person_id == person_id)
             .order_by(
                 HealthReportModel.reported_at.desc(),
@@ -1004,7 +1071,7 @@ class HealthReportRepository:
         person_id: uuid.UUID,
         report_id: uuid.UUID,
     ) -> HealthReportModel | None:
-        statement = select(HealthReportModel).where(
+        statement = active_records(HealthReportModel).where(
             HealthReportModel.id == report_id,
             HealthReportModel.person_id == person_id,
         )
@@ -1029,8 +1096,7 @@ class HealthReportRepository:
         since: datetime,
     ) -> list[HealthReportObservationModel]:
         statement = (
-            select(HealthReportObservationModel)
-            .join(HealthReportModel, HealthReportModel.id == HealthReportObservationModel.report_id)
+            active_report_observations()
             .where(
                 HealthReportModel.person_id == person_id,
                 HealthReportModel.status == "confirmed",
@@ -1050,8 +1116,7 @@ class HealthReportRepository:
         person_id: uuid.UUID,
     ) -> list[HealthReportObservationModel]:
         statement = (
-            select(HealthReportObservationModel)
-            .join(HealthReportModel, HealthReportModel.id == HealthReportObservationModel.report_id)
+            active_report_observations()
             .where(
                 HealthReportModel.person_id == person_id,
                 HealthReportModel.status == "confirmed",
@@ -1069,9 +1134,9 @@ class HealthReportRepository:
     @staticmethod
     def count_for_person(database_session: Session, person_id: uuid.UUID) -> int:
         statement = (
-            select(func.count())
-            .select_from(HealthReportModel)
+            active_records(HealthReportModel)
             .where(HealthReportModel.person_id == person_id)
+            .with_only_columns(func.count())
         )
         return database_session.scalar(statement) or 0
 
@@ -1244,7 +1309,10 @@ class ReportIntakeRepository:
         statement = (
             select(ReportIntakeModel)
             .where(ReportIntakeModel.person_id == person_id)
-            .options(selectinload(ReportIntakeModel.observations))
+            .options(
+                selectinload(ReportIntakeModel.observations),
+                joinedload(ReportIntakeModel.report),
+            )
             .order_by(ReportIntakeModel.created_at.desc(), ReportIntakeModel.id.desc())
         )
         return list(database_session.scalars(statement))
@@ -1337,12 +1405,13 @@ class ReportIntakeRepository:
         database_session: Session,
         intake: ReportIntakeModel,
         *,
-        report_id: uuid.UUID,
+        report: HealthReportModel,
         confirmed_at: datetime,
     ) -> ReportIntakeModel:
         intake.status = "confirmed"
         intake.pending_review = False
-        intake.report_id = report_id
+        intake.report_id = report.id
+        intake.report = report
         intake.confirmed_at = confirmed_at
         intake.updated_at = confirmed_at
         database_session.add(intake)

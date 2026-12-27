@@ -23,6 +23,7 @@ from healthy.domain import reminders as reminders_domain
 from healthy.domain import report_intakes as report_intakes_domain
 from healthy.domain import symptoms as symptoms_domain
 from healthy.domain.identity import PersonRelationship
+from healthy.domain.records import RecordCollection
 
 JsonDecimal = Annotated[
     Decimal,
@@ -218,6 +219,11 @@ class ExternalMetricCsvImportSummary(BaseModel):
     total_rows: int
     imported_count: int
     duplicate_count: int
+    voided_skipped_count: int = Field(
+        description=(
+            "Rows skipped because the matching record is voided. Not part of duplicate_count."
+        )
+    )
 
 
 class HealthAnalyticsPoint(BaseModel):
@@ -669,6 +675,7 @@ class HealthReportSummary(BaseModel):
     status: str
     created_at: datetime
     confirmed_at: datetime | None
+    voided_at: datetime | None
 
 
 class HealthReportDetail(BaseModel):
@@ -683,7 +690,28 @@ class HealthReportDetail(BaseModel):
     status: str
     created_at: datetime
     confirmed_at: datetime | None
+    voided_at: datetime | None
     observations: list[HealthReportObservationSummary]
+
+
+class VoidedHealthMetricSummary(HealthMetricSummary):
+    voided_at: datetime
+
+
+class VoidedSymptomLogSummary(SymptomLogSummary):
+    voided_at: datetime
+
+
+class VoidedRecordsSummary(BaseModel):
+    metrics: list[VoidedHealthMetricSummary]
+    symptoms: list[VoidedSymptomLogSummary]
+    reports: list[HealthReportSummary]
+
+
+class RecordVoidStateSummary(BaseModel):
+    collection: RecordCollection
+    id: uuid.UUID
+    voided_at: datetime | None
 
 
 class ReportIntakeObservationUpdate(BaseModel):
@@ -816,6 +844,9 @@ class ReportIntakeSummary(BaseModel):
     reported_at: datetime | None
     error_message: str | None
     report_id: uuid.UUID | None
+    report_voided_at: datetime | None = Field(
+        description="When the confirmed report was voided. Null while it still counts."
+    )
     created_at: datetime
     updated_at: datetime
     confirmed_at: datetime | None

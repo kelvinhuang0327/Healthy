@@ -62,6 +62,7 @@ export type ExternalMetricCsvImportSummary = {
   total_rows: number;
   imported_count: number;
   duplicate_count: number;
+  voided_skipped_count: number;
 };
 
 export type HealthAnalyticsPoint = {
@@ -404,6 +405,7 @@ export type HealthReportSummary = {
   status: "pending" | "confirmed";
   created_at: string;
   confirmed_at: string | null;
+  voided_at: string | null;
 };
 
 export type HealthReportDetail = {
@@ -416,7 +418,22 @@ export type HealthReportDetail = {
   status: "pending" | "confirmed";
   created_at: string;
   confirmed_at: string | null;
+  voided_at: string | null;
   observations: HealthReportObservation[];
+};
+
+export type RecordCollection = "metrics" | "symptoms" | "reports";
+
+export type RecordVoidState = {
+  collection: RecordCollection;
+  id: string;
+  voided_at: string | null;
+};
+
+export type VoidedRecords = {
+  metrics: (HealthMetric & { voided_at: string })[];
+  symptoms: (SymptomLog & { voided_at: string })[];
+  reports: HealthReportSummary[];
 };
 
 export type ReportIntakeObservation = {
@@ -450,6 +467,7 @@ export type ReportIntake = {
   reported_at: string | null;
   error_message: string | null;
   report_id: string | null;
+  report_voided_at: string | null;
   created_at: string;
   updated_at: string;
   confirmed_at: string | null;
@@ -510,6 +528,18 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  voidedRecords: (personId: string) =>
+    request<VoidedRecords>(`/persons/${personId}/voided-records`),
+  voidRecord: (personId: string, collection: RecordCollection, recordId: string) =>
+    request<RecordVoidState>(
+      `/persons/${personId}/${collection}/${recordId}/void`,
+      { method: "POST" },
+    ),
+  restoreRecord: (personId: string, collection: RecordCollection, recordId: string) =>
+    request<RecordVoidState>(
+      `/persons/${personId}/${collection}/${recordId}/restore`,
+      { method: "POST" },
+    ),
   healthMetrics: (personId: string) =>
     request<HealthMetric[]>(`/persons/${personId}/metrics`),
   updateHealthMetric: (

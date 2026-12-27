@@ -350,6 +350,7 @@ def test_legacy_metric_bridge_rehearsal_uses_postgres_source_and_sqlite_target(
             "total_rows": export_result.total_rows,
             "imported_count": export_result.total_rows,
             "duplicate_count": 0,
+            "voided_skipped_count": 0,
         }
 
         metrics_response = client.get(f"/v1/persons/{healthy_person_id}/metrics")
@@ -392,6 +393,7 @@ def test_legacy_metric_bridge_rehearsal_uses_postgres_source_and_sqlite_target(
             "total_rows": export_result.total_rows,
             "imported_count": 0,
             "duplicate_count": export_result.total_rows,
+            "voided_skipped_count": 0,
         }
 
         second_metrics_response = client.get(f"/v1/persons/{healthy_person_id}/metrics")

@@ -96,6 +96,7 @@ class ExternalMetricCsvImportSummary:
     total_rows: int
     imported_count: int
     duplicate_count: int
+    voided_skipped_count: int = 0
 
 
 def _normalize_csv_value(value: object) -> str:
@@ -447,10 +448,12 @@ def build_import_summary(
     *,
     rows: list[ParsedHealthMetricRow],
     inserted_count: int,
+    voided_skipped_count: int = 0,
 ) -> ExternalMetricCsvImportSummary:
     return ExternalMetricCsvImportSummary(
         source_type=SOURCE_TYPE_EXTERNAL_CSV,
         total_rows=len(rows),
         imported_count=inserted_count,
-        duplicate_count=max(len(rows) - inserted_count, 0),
+        duplicate_count=max(len(rows) - inserted_count - voided_skipped_count, 0),
+        voided_skipped_count=voided_skipped_count,
     )

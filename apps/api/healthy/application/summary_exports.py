@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from healthy.application.services import get_health_score
+from healthy.infrastructure.active_records import active_records, active_report_observations
 from healthy.infrastructure.models import (
     HealthAction,
     HealthMetric,
@@ -54,7 +55,7 @@ def render_person_summary(database_session: Session, person: Person, now: dateti
         "normal results. Dates are UTC. This summary is not a complete data backup.</p>",
     ]
     metric = database_session.scalar(
-        select(HealthMetric)
+        active_records(HealthMetric)
         .where(HealthMetric.person_id == person.id)
         .order_by(
             HealthMetric.recorded_at.desc(), HealthMetric.created_at.desc(), HealthMetric.id.desc()
@@ -81,7 +82,7 @@ def render_person_summary(database_session: Session, person: Person, now: dateti
             parts.append(_field(label, value))
     parts.append("</section><section><h2>Latest confirmed lab report (up to 100 observations)</h2>")
     report = database_session.scalar(
-        select(HealthReportModel)
+        active_records(HealthReportModel)
         .where(HealthReportModel.person_id == person.id, HealthReportModel.status == "confirmed")
         .order_by(
             HealthReportModel.reported_at.desc(),
@@ -97,7 +98,7 @@ def render_person_summary(database_session: Session, person: Person, now: dateti
             [_field("Source", report.source_name), _field("Report date", report.reported_at)]
         )
         observations = database_session.scalars(
-            select(HealthReportObservationModel)
+            active_report_observations()
             .where(
                 HealthReportObservationModel.report_id == report.id,
                 HealthReportObservationModel.person_id == person.id,
@@ -130,7 +131,7 @@ def render_person_summary(database_session: Session, person: Person, now: dateti
     parts.append("</section><section><h2>Recent symptoms (up to 5)</h2><ul>")
     symptoms = list(
         database_session.scalars(
-            select(SymptomLog)
+            active_records(SymptomLog)
             .where(SymptomLog.person_id == person.id)
             .order_by(
                 SymptomLog.occurred_at.desc(), SymptomLog.created_at.desc(), SymptomLog.id.desc()

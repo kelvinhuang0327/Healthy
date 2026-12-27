@@ -53,6 +53,7 @@ def test_owned_person_can_import_valid_csv_and_view_in_history(client: TestClien
         "total_rows": 2,
         "imported_count": 2,
         "duplicate_count": 0,
+        "voided_skipped_count": 0,
     }
 
     listing = client.get(f"/v1/persons/{person_id}/metrics")
@@ -113,6 +114,7 @@ def test_editing_imported_metric_preserves_provenance_and_csv_idempotency(
         "total_rows": 1,
         "imported_count": 0,
         "duplicate_count": 1,
+        "voided_skipped_count": 0,
     }
     assert len(client.get(f"/v1/persons/{person_id}/metrics").json()) == 1
 
@@ -136,6 +138,7 @@ def test_two_decimal_glucose_accepts_exact_precision_and_max_boundary(
         "total_rows": 2,
         "imported_count": 2,
         "duplicate_count": 0,
+        "voided_skipped_count": 0,
     }
 
     with next(database.sessions()) as database_session:
@@ -200,6 +203,7 @@ def test_glucose_fingerprints_keep_one_decimal_dedupe_and_distinguish_two_decima
         "total_rows": 2,
         "imported_count": 0,
         "duplicate_count": 2,
+        "voided_skipped_count": 0,
     }
 
     with next(database.sessions()) as database_session:
@@ -507,6 +511,7 @@ def test_repeat_import_is_idempotent_and_internal_duplicates_collapse(client: Te
         "total_rows": 3,
         "imported_count": 2,
         "duplicate_count": 1,
+        "voided_skipped_count": 0,
     }
 
     # Stored rows in DB
@@ -521,6 +526,7 @@ def test_repeat_import_is_idempotent_and_internal_duplicates_collapse(client: Te
         "total_rows": 3,
         "imported_count": 0,
         "duplicate_count": 3,
+        "voided_skipped_count": 0,
     }
 
     # Still exactly 2 rows
@@ -663,6 +669,7 @@ def test_semantic_decimal_idempotency_and_zero_normalization(client: TestClient)
         "total_rows": 2,
         "imported_count": 2,
         "duplicate_count": 0,
+        "voided_skipped_count": 0,
     }
 
     metrics_after_first = client.get(f"/v1/persons/{person_id}/metrics").json()
@@ -681,6 +688,7 @@ def test_semantic_decimal_idempotency_and_zero_normalization(client: TestClient)
         "total_rows": 2,
         "imported_count": 0,
         "duplicate_count": 2,
+        "voided_skipped_count": 0,
     }
 
     metrics_after_second = client.get(f"/v1/persons/{person_id}/metrics").json()

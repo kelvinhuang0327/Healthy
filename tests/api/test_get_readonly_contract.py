@@ -98,6 +98,10 @@ GET_ROUTE_TEST_MATRIX: dict[str, tuple[str, str]] = {
         "database-backed",
         "test_health_report_intakes::test_report_intake_gets_emit_no_dml_for_success_and_not_found",
     ),
+    "/v1/persons/{person_id}/voided-records": (
+        "database-backed",
+        "test_void_records::test_voided_records_get_is_zero_write",
+    ),
     "/v1/persons/{person_id}/reports": (
         "database-backed",
         "test_health_reports::test_repeated_gets_do_not_write_reports",
@@ -125,8 +129,8 @@ def test_get_route_matrix_matches_registered_routes() -> None:
         if category == "settings-only"
     }
 
-    assert len(expected_get_routes) == 25
-    assert len(database_backed_routes) == 24
+    assert len(expected_get_routes) == 26
+    assert len(database_backed_routes) == 25
     assert settings_only_routes == {"/v1/notification-capabilities"}
     assert all(case for _category, case in GET_ROUTE_TEST_MATRIX.values())
     assert observed_get_routes == expected_get_routes

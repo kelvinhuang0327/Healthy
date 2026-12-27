@@ -111,6 +111,9 @@ function toApiObservation(
 }
 
 function intakeStatusLabel(intake: ReportIntake): string {
+  if (intake.report_voided_at) {
+    return "Voided";
+  }
   switch (intake.status) {
     case "pending_review":
       return "Needs review";
@@ -153,6 +156,7 @@ export default function ReportsPage() {
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [voidSaving, setVoidSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -321,7 +325,7 @@ export default function ReportsPage() {
           return;
         }
         showReviewDetail(detail);
-        if (detail.status === "confirmed" && detail.report_id) {
+        if (detail.status === "confirmed" && detail.report_id && !detail.report_voided_at) {
           api
             .healthReport(requestPersonId, detail.report_id)
             .then((report) => {
@@ -463,11 +467,13 @@ export default function ReportsPage() {
       setMessage(
         detail.status === "pending_review"
           ? "Report extracted. Review every candidate before confirming."
-          : detail.status === "confirmed"
-            ? "This report is already confirmed. Its reviewed values were preserved."
-            : (detail.error_message ?? "The report could not be extracted."),
+          : detail.report_voided_at
+            ? "1 report skipped because you voided it. It stays voided. To use it again, restore it below."
+            : detail.status === "confirmed"
+              ? "This report is already confirmed. Its reviewed values were preserved."
+              : (detail.error_message ?? "The report could not be extracted."),
       );
-      if (detail.status === "confirmed" && detail.report_id) {
+      if (detail.status === "confirmed" && detail.report_id && !detail.report_voided_at) {
         const loadedContext = { ...selectionContextRef.current };
         try {
           const report = await api.healthReport(requestPersonId, detail.report_id);
@@ -582,8 +588,12 @@ export default function ReportsPage() {
       setIntakes((current) =>
         current.map((intake) => (intake.id === detail.id ? detail : intake)),
       );
-      setMessage("Report confirmed and added to Health History.");
-      if (detail.report_id) {
+      setMessage(
+        detail.report_voided_at
+          ? "1 report skipped because it matches a report you voided. It stays voided. To use it again, restore it below."
+          : "Report confirmed and added to Health History.",
+      );
+      if (detail.report_id && !detail.report_voided_at) {
         try {
           const report = await api.healthReport(requestPersonId, detail.report_id);
           if (isCurrentSelection(requestContext)) {
@@ -610,10 +620,73 @@ export default function ReportsPage() {
     }
   }
 
+  async function setReportVoided(voided: boolean) {
+    const requestPersonId = selectedPersonId;
+    const reportId = selectedIntake?.report_id;
+    const requestIntakeId = selectedIntake?.id;
+    const requestContext = { ...selectionContextRef.current };
+    if (
+      voidSaving ||
+      !requestPersonId ||
+      !requestIntakeId ||
+      !reportId ||
+      requestContext.personId !== requestPersonId ||
+      requestContext.intakeId !== requestIntakeId
+    ) {
+      return;
+    }
+    setVoidSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      const change = voided ? api.voidRecord : api.restoreRecord;
+      const state = await change(requestPersonId, "reports", reportId);
+      if (selectionContextRef.current.personId === requestPersonId) {
+        // Two files with the same results share one report, so update both.
+        setIntakes((current) =>
+          current.map((intake) =>
+            intake.report_id === reportId
+              ? { ...intake, report_voided_at: state.voided_at }
+              : intake,
+          ),
+        );
+      }
+      if (!isCurrentSelection(requestContext)) {
+        return;
+      }
+      setSelectedIntake((current) =>
+        current ? { ...current, report_voided_at: state.voided_at } : current,
+      );
+      setMessage(
+        voided
+          ? "Report voided. It is still saved but no longer counts. You can restore it below."
+          : "Report restored. It counts again with its original values.",
+      );
+      if (!voided && !confirmedReport) {
+        const report = await api.healthReport(requestPersonId, reportId);
+        if (isCurrentSelection(requestContext)) {
+          setConfirmedReport(report);
+        }
+      }
+    } catch (reason) {
+      if (isCurrentSelection(requestContext)) {
+        setError(
+          reason instanceof Error
+            ? reason.message
+            : `Could not ${voided ? "void" : "restore"} the report.`,
+        );
+      }
+    } finally {
+      setVoidSaving(false);
+    }
+  }
+
   function renderIntakeCard(intake: ReportIntake) {
     return (
       <li
-        className={`report-intake-card report-intake-${intake.status}`}
+        className={`report-intake-card report-intake-${
+          intake.report_voided_at ? "voided" : intake.status
+        }`}
         key={intake.id}
         data-testid="report-intake-card"
         data-intake-id={intake.id}
@@ -1030,8 +1103,16 @@ export default function ReportsPage() {
               className="card confirmed-report-card"
               data-testid="confirmed-health-report"
             >
-              <span className="pill">Canonical HealthReport confirmed</span>
-              <h2>Health History now includes this report</h2>
+              <span className="pill">
+                {selectedIntake.report_voided_at
+                  ? "Voided"
+                  : "Canonical HealthReport confirmed"}
+              </span>
+              <h2>
+                {selectedIntake.report_voided_at
+                  ? "This report is voided and does not count"
+                  : "Health History now includes this report"}
+              </h2>
               <p>
                 This intake created HealthReport{" "}
                 <code>{selectedIntake.report_id}</code> using schema{" "}
@@ -1040,9 +1121,9 @@ export default function ReportsPage() {
               <p>
                 Source: <strong>{selectedIntake.source_name}</strong>
               </p>
-              {confirmedReport ? (
+              {confirmedReport || selectedIntake.report_voided_at ? (
                 <ul className="confirmed-observations">
-                  {confirmedReport.observations.map((observation) => (
+                  {(confirmedReport ?? selectedIntake).observations.map((observation) => (
                     <li key={observation.id}>
                       <strong>{observation.display_name}</strong>:{" "}
                       {observation.value_numeric ?? observation.value_text}
@@ -1054,13 +1135,30 @@ export default function ReportsPage() {
                   ))}
                 </ul>
               ) : null}
-              <Link
-                className="history-link"
-                href={`/history?person_id=${encodeURIComponent(selectedPerson.id)}`}
-                data-testid="confirmed-report-history-link"
-              >
-                View this report in Health History
-              </Link>
+              {selectedIntake.report_voided_at ? null : (
+                <Link
+                  className="history-link"
+                  href={`/history?person_id=${encodeURIComponent(selectedPerson.id)}`}
+                  data-testid="confirmed-report-history-link"
+                >
+                  View this report in Health History
+                </Link>
+              )}
+              <div className="report-review-actions">
+                <button
+                  className="secondary"
+                  type="button"
+                  disabled={voidSaving}
+                  onClick={() => void setReportVoided(!selectedIntake.report_voided_at)}
+                  data-testid={
+                    selectedIntake.report_voided_at
+                      ? "restore-report-button"
+                      : "void-report-button"
+                  }
+                >
+                  {selectedIntake.report_voided_at ? "Restore report" : "Void report"}
+                </button>
+              </div>
             </section>
           ) : null}
         </section>

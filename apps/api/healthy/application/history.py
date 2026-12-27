@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
 from healthy.infrastructure.models import (
@@ -10,6 +12,16 @@ from healthy.infrastructure.models import (
     HealthMetric,
     HealthReportObservationModel,
     SymptomLog,
+)
+
+_METRIC_FIELDS = (
+    "systolic_bp_mm_hg",
+    "diastolic_bp_mm_hg",
+    "heart_rate_bpm",
+    "steps",
+    "weight_kg",
+    "blood_glucose_mg_dl",
+    "sleep_hours",
 )
 
 HistoryKind = Literal["symptom", "metric", "report_observation", "action_outcome"]
@@ -34,6 +46,8 @@ class HistoryItem:
     detail: str | None
     source: HistorySource
     created_at: datetime
+    # The values written into primary_value and detail, so a client can word them itself.
+    text_params: Mapping[str, str | int | float | None] = field(default_factory=dict)
 
 
 def _format_number(value: object) -> str:
@@ -58,6 +72,14 @@ def _metric_value(metric: HealthMetric) -> str:
     if metric.sleep_hours is not None:
         values.append(f"{_format_number(metric.sleep_hours)} hours")
     return " · ".join(values)
+
+
+def _metric_params(metric: HealthMetric) -> dict[str, str | int | float | None]:
+    params: dict[str, str | int | float | None] = {}
+    for name in _METRIC_FIELDS:
+        value = getattr(metric, name)
+        params[name] = float(value) if isinstance(value, Decimal) else value
+    return params
 
 
 def _symptom_detail(symptom: SymptomLog) -> str:
@@ -93,6 +115,7 @@ def build_history(
                 detail=metric.note,
                 source=HistorySource(type="metric", id=metric.id),
                 created_at=metric.created_at,
+                text_params=_metric_params(metric),
             )
             for metric in metrics
         ],
@@ -107,6 +130,11 @@ def build_history(
                 detail=_symptom_detail(symptom),
                 source=HistorySource(type="symptom", id=symptom.id),
                 created_at=symptom.created_at,
+                text_params={
+                    "severity": symptom.severity,
+                    "duration_minutes": symptom.duration_minutes,
+                    "note": symptom.note,
+                },
             )
             for symptom in symptoms
         ],
@@ -130,6 +158,7 @@ def build_history(
                     report_source_name=observation.report.source_name,
                 ),
                 created_at=observation.created_at,
+                text_params={"reference_range": observation.reference_range},
             )
             for observation in report_observations
         ],
@@ -144,6 +173,10 @@ def build_history(
                 detail=f"Action: {outcome.action.title}",
                 source=HistorySource(type="action_outcome", id=outcome.id),
                 created_at=outcome.created_at,
+                text_params={
+                    "action_title": outcome.action.title,
+                    "action_source_rule_code": outcome.action.source_rule_code,
+                },
             )
             for outcome in outcomes
         ],

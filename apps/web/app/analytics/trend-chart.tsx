@@ -9,6 +9,10 @@ import {
   type MouseEvent,
 } from "react";
 import type { HealthAnalyticsPoint } from "../../lib/api";
+import { formatDate, formatDateTime, formatNumber, unitLabel } from "../../lib/format.ts";
+import { strings } from "../../lib/strings.ts";
+
+const t = strings.analytics;
 
 export type TrendChartSeries = { label: string; points: HealthAnalyticsPoint[] };
 
@@ -28,17 +32,19 @@ const MAX_VISIBLE_DOTS = 120;
 // deficiency; the second series is also drawn with square markers.
 const SERIES_COLORS = ["#1b7f5e", "#c2571a"];
 
-export function formatNumber(value: number): string {
+export function formatReading(value: number): string {
   // Small daily changes and lab values keep three significant digits instead of
   // rounding to zero.
-  return String(Number(Math.abs(value) < 1 ? value.toPrecision(3) : value.toFixed(3)));
+  return formatNumber(Number(Math.abs(value) < 1 ? value.toPrecision(3) : value.toFixed(3)));
 }
 
 function sourceLabel(point: HealthAnalyticsPoint): string {
   if (point.source_type === "report") {
-    return `Report: ${point.source_name ?? "Unknown source"}`;
+    return t.report(point.source_name ?? t.unknownSource);
   }
-  return point.source_type === "external_csv" ? "Imported CSV" : "Manual";
+  return point.source_type === "external_csv"
+    ? strings.metrics.importedCsv
+    : strings.metrics.manual;
 }
 
 function buildReadings(series: TrendChartSeries[]): Reading[] {
@@ -70,14 +76,6 @@ function valueTicks(minimum: number, maximum: number): number[] {
   return Array.from({ length: last - first + 1 }, (_, index) =>
     Number(((first + index) * step).toPrecision(12)),
   );
-}
-
-function shortDate(time: number): string {
-  return new Date(time).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
 }
 
 export function TrendChart({
@@ -136,21 +134,21 @@ export function TrendChart({
 
   const firstReading = readings[0];
   const lastReading = readings[readings.length - 1];
-  const sameDate = shortDate(firstReading.time) === shortDate(lastReading.time);
-  const suffix = unit === null ? "" : ` ${unit}`;
+  const sameDate = formatDate(firstReading.time) === formatDate(lastReading.time);
+  const suffix = unit === null ? "" : ` ${unitLabel(unit)}`;
 
   function describeValues(reading: Reading): string {
     return reading.values
       .flatMap((value, index) =>
         value === null
           ? []
-          : [`${series.length > 1 ? `${series[index].label} ` : ""}${formatNumber(value)}${suffix}`],
+          : [`${series.length > 1 ? `${series[index].label} ` : ""}${formatReading(value)}${suffix}`],
       )
-      .join(", ");
+      .join("、");
   }
 
   function describe(reading: Reading): string {
-    return `${new Date(reading.time).toLocaleString()}: ${describeValues(reading)}. Source: ${reading.source}`;
+    return t.reading(formatDateTime(reading.time), describeValues(reading), reading.source);
   }
 
   function selectNearest(event: MouseEvent<SVGSVGElement>) {
@@ -215,7 +213,7 @@ export function TrendChart({
         height={HEIGHT}
         role="slider"
         tabIndex={0}
-        aria-label={`${title} chart, ${readings.length} reading(s). Use the arrow keys to move between readings.`}
+        aria-label={t.chart(title, readings.length)}
         aria-valuemin={1}
         aria-valuemax={readings.length}
         aria-valuenow={(selectedIndex ?? readings.length - 1) + 1}
@@ -239,7 +237,7 @@ export function TrendChart({
               y2={scale.y(tick)}
             />
             <text x={MARGIN.left - 8} y={scale.y(tick) + 4} textAnchor="end">
-              {tick.toLocaleString(undefined, { maximumFractionDigits: 6 })}
+              {formatNumber(tick)}
             </text>
           </g>
         ))}
@@ -248,11 +246,11 @@ export function TrendChart({
           y={HEIGHT - 6}
           textAnchor={sameDate && firstReading.time === lastReading.time ? "middle" : "start"}
         >
-          {shortDate(firstReading.time)}
+          {formatDate(firstReading.time)}
         </text>
         {sameDate ? null : (
           <text x={width - MARGIN.right} y={HEIGHT - 6} textAnchor="end">
-            {shortDate(lastReading.time)}
+            {formatDate(lastReading.time)}
           </text>
         )}
         {selected ? (
@@ -305,37 +303,37 @@ export function TrendChart({
         {selected ? (
           <>
             <strong>{describeValues(selected)}</strong>
-            <span>{new Date(selected.time).toLocaleString()}</span>
-            <span>Source: {selected.source}</span>
+            <span>{formatDateTime(selected.time)}</span>
+            <span>{strings.common.source(selected.source)}</span>
           </>
         ) : (
-          <span>Select a point to see its date, value and source.</span>
+          <span>{t.selectPoint}</span>
         )}
       </p>
       <details onToggle={(event) => setTableOpen(event.currentTarget.open)}>
-        <summary data-testid="analytics-table-toggle">Show readings as a table</summary>
+        <summary data-testid="analytics-table-toggle">{t.table}</summary>
         {tableOpen ? (
           <div className="trend-table">
             <table data-testid="analytics-table">
-              <caption className="sr-only">{title} readings, newest first</caption>
+              <caption className="sr-only">{t.tableCaption(title)}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Date</th>
+                  <th scope="col">{t.date}</th>
                   {series.map(({ label }) => (
                     <th scope="col" key={label}>
                       {label}
                     </th>
                   ))}
-                  <th scope="col">Source</th>
+                  <th scope="col">{t.sourceColumn}</th>
                 </tr>
               </thead>
               <tbody>
                 {[...readings].reverse().map((reading) => (
                   <tr key={reading.id}>
-                    <td>{new Date(reading.time).toLocaleString()}</td>
+                    <td>{formatDateTime(reading.time)}</td>
                     {reading.values.map((value, index) => (
                       <td key={series[index].label}>
-                        {value === null ? "" : `${formatNumber(value)}${suffix}`}
+                        {value === null ? "" : `${formatReading(value)}${suffix}`}
                       </td>
                     ))}
                     <td>{reading.source}</td>

@@ -1,14 +1,16 @@
 from collections.abc import AsyncIterator
 from contextlib import ExitStack, asynccontextmanager
 
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from healthy.infrastructure.config import Settings
 from healthy.infrastructure.database import Database
 from healthy.local_data import database_operation_lock
 from healthy.presentation.api import router
+from healthy.presentation.error_codes import error_code_headers
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -47,7 +49,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content={"detail": "Invalid request"},
+            headers=error_code_headers("Invalid request"),
         )
+
+    @app.exception_handler(HTTPException)
+    async def coded_http_error(request: Request, error: HTTPException) -> Response:
+        response = await http_exception_handler(request, error)
+        response.headers.update(error_code_headers(error.detail))
+        return response
 
     app.include_router(router)
     return app

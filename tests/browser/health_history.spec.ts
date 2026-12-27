@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addPerson, openTab } from "./home";
 
 const password = "Synthetic-Only-Password-42";
 
@@ -8,14 +9,14 @@ async function register(
   displayName: string,
 ): Promise<void> {
   await page.goto("/");
-  await page.getByTestId("register-form").getByLabel("Email").fill(email);
-  await page.getByTestId("register-form").getByLabel("Password").fill(password);
+  await page.getByTestId("register-form").getByLabel("電子郵件").fill(email);
+  await page.getByTestId("register-form").getByLabel("密碼").fill(password);
   await page
     .getByTestId("register-form")
-    .getByLabel("Your display name")
+    .getByLabel("你的名稱")
     .fill(displayName);
-  await page.getByRole("button", { name: "Register securely" }).click();
-  await expect(page.getByText("Session active")).toBeVisible();
+  await page.getByRole("button", { name: "註冊" }).click();
+  await expect(page.getByText("已登入")).toBeVisible();
 }
 
 async function localDateTimeForUtc(page: Page, instant: Date): Promise<string> {
@@ -85,37 +86,40 @@ test("Health History shows mixed sources in order and filters by type", async ({
   const outcomeAt = new Date(reportAt.getTime() + 12 * 60 * 60 * 1000);
   const outcomeTime = await localDateTimeForUtc(page, outcomeAt);
 
+  await openTab(page, "紀錄");
   const symptomForm = page.getByTestId("symptom-form");
-  await symptomForm.getByLabel("Symptom").fill("History headache");
+  await symptomForm.getByLabel("症狀").fill("History headache");
   await symptomForm.locator('input[name="occurred_at"]').fill(symptomTime);
-  await symptomForm.getByLabel("Severity (1-5)").fill("3");
-  await symptomForm.getByRole("button", { name: "Save symptom" }).click();
+  await symptomForm.getByLabel("嚴重程度（1 到 5）").fill("3");
+  await symptomForm.getByRole("button", { name: "儲存症狀" }).click();
   await expect(page.getByTestId("symptom-list").getByTestId("symptom-card")).toHaveCount(1);
 
   const metricForm = page.getByTestId("metric-form");
   await metricForm.locator('input[name="recorded_at"]').fill(metricTime);
   await metricForm.locator('input[name="heart_rate_bpm"]').fill("72");
-  await metricForm.getByRole("button", { name: "Save metric" }).click();
+  await metricForm.getByRole("button", { name: "儲存量測" }).click();
   await expect(page.getByTestId("metric-list").getByTestId("metric-card")).toHaveCount(1);
 
+  await openTab(page, "行動");
   const actionForm = page.getByTestId("action-form");
-  await actionForm.getByLabel("Title").fill("Evening walk");
-  await actionForm.getByRole("button", { name: "Create action" }).click();
+  await actionForm.getByLabel("標題").fill("Evening walk");
+  await actionForm.getByRole("button", { name: "新增行動" }).click();
   const actionCard = page.getByTestId("action-list").getByTestId("action-card");
   await expect(actionCard).toHaveCount(1);
-  await actionCard.getByRole("button", { name: "Complete action" }).click();
+  await actionCard.getByRole("button", { name: "完成這個行動" }).click();
   await expect(actionCard).toHaveAttribute("data-action-status", "done");
 
   const outcomeNote = "After the evening walk, I felt more rested.";
   const outcomeForm = page.getByTestId("outcome-form");
   await expect(outcomeForm).toBeVisible();
   await outcomeForm.locator('input[name="observed_at"]').fill(outcomeTime);
-  await outcomeForm.getByLabel("Note").fill(outcomeNote);
-  await outcomeForm.getByRole("button", { name: "Save outcome" }).click();
+  await outcomeForm.getByLabel("備註").fill(outcomeNote);
+  await outcomeForm.getByRole("button", { name: "儲存結果" }).click();
   await expect(
     page.getByTestId("today-outcome-card").filter({ hasText: outcomeNote }),
   ).toHaveCount(1);
 
+  await openTab(page, "資料");
   await page.getByTestId("reports-link").click();
   await expect(page.getByTestId("reports-page")).toBeVisible();
 
@@ -156,17 +160,18 @@ test("Health History shows mixed sources in order and filters by type", async ({
   await page.getByTestId("report-review-confirm").click();
   await expect(confirmedIntake).toHaveAttribute("data-intake-status", "confirmed");
 
-  await page.getByRole("link", { name: "Back to Today" }).click();
+  await page.getByRole("link", { name: "回到今天" }).click();
+  await openTab(page, "紀錄");
   await page.getByTestId("history-link").click();
   await expect(page).toHaveURL(/\/history\?person_id=/);
-  await expect(page.getByRole("heading", { name: "Health History" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "健康歷程" })).toBeVisible();
 
   const historyItems = page.getByTestId("history-item");
   await expect(historyItems).toHaveCount(4);
   await expect(historyItems.nth(0)).toHaveAttribute("data-history-kind", "action_outcome");
-  await expect(historyItems.nth(0)).toContainText("Action outcome");
+  await expect(historyItems.nth(0)).toContainText("行動結果");
   await expect(historyItems.nth(0)).toContainText(outcomeNote);
-  await expect(historyItems.nth(0)).toContainText("Action: Evening walk");
+  await expect(historyItems.nth(0)).toContainText("行動：Evening walk");
   const displayedOutcomeAt = await historyItems
     .nth(0)
     .locator("time")
@@ -178,7 +183,7 @@ test("Health History shows mixed sources in order and filters by type", async ({
   await expect(historyItems.nth(2)).toHaveAttribute("data-history-kind", "symptom");
   await expect(historyItems.nth(2)).toContainText("History headache");
   await expect(historyItems.nth(3)).toHaveAttribute("data-history-kind", "metric");
-  await expect(historyItems.nth(3)).toContainText("72 bpm");
+  await expect(historyItems.nth(3)).toContainText("72 次/分");
   await expect(page.getByText("Pending history glucose")).toHaveCount(0);
 
   await page.getByTestId("history-filter-action_outcome").click();
@@ -194,9 +199,10 @@ test("Health History shows mixed sources in order and filters by type", async ({
 test("empty Health History shows an explicit empty state", async ({ page }) => {
   const marker = Date.now();
   await register(page, `empty-history-owner-${marker}@example.com`, "Empty History Owner");
+  await openTab(page, "紀錄");
   await page.getByTestId("history-link").click();
   await expect(page.getByTestId("history-empty")).toBeVisible();
-  await expect(page.getByTestId("history-empty")).toContainText("No health history yet");
+  await expect(page.getByTestId("history-empty")).toContainText("還沒有健康歷程");
 });
 
 test("editing measurements and symptoms keeps Today, History, and People in sync", async ({
@@ -208,18 +214,19 @@ test("editing measurements and symptoms keeps Today, History, and People in sync
   await page.getByTestId("person-card").first().click();
 
   const occurredAt = await localDateTimeForUtc(page, new Date(Date.now() - 30 * 60_000));
+  await openTab(page, "紀錄");
   const symptomForm = page.getByTestId("symptom-form");
-  await symptomForm.getByLabel("Symptom").fill("Headache");
+  await symptomForm.getByLabel("症狀").fill("Headache");
   await symptomForm.locator('input[name="occurred_at"]').fill(occurredAt);
-  await symptomForm.getByLabel("Severity (1-5)").fill("2");
-  await symptomForm.getByLabel("Note").fill("Initial note");
-  await symptomForm.getByRole("button", { name: "Save symptom" }).click();
+  await symptomForm.getByLabel("嚴重程度（1 到 5）").fill("2");
+  await symptomForm.getByLabel("備註").fill("Initial note");
+  await symptomForm.getByRole("button", { name: "儲存症狀" }).click();
   const symptomCard = page.getByTestId("symptom-list").getByTestId("symptom-card");
   await expect(symptomCard).toHaveCount(1);
 
   const metricForm = page.getByTestId("metric-form");
   await metricForm.locator('input[name="heart_rate_bpm"]').fill("72");
-  await metricForm.getByRole("button", { name: "Save metric" }).click();
+  await metricForm.getByRole("button", { name: "儲存量測" }).click();
   const metricCard = page.getByTestId("metric-list").getByTestId("metric-card");
   await expect(metricCard).toHaveCount(1);
   const metricId = await metricCard.getAttribute("data-metric-id");
@@ -227,31 +234,30 @@ test("editing measurements and symptoms keeps Today, History, and People in sync
 
   await symptomCard.getByTestId("edit-symptom-button").click();
   const symptomEdit = page.getByTestId("symptom-edit-form");
-  await symptomEdit.getByLabel("Symptom").fill("Migraine");
-  await symptomEdit.getByLabel("Severity (1-5)").fill("4");
-  await symptomEdit.getByLabel("Duration (minutes, optional)").fill("45");
-  await symptomEdit.getByLabel("Note").fill("Corrected after review");
-  await symptomEdit.getByRole("button", { name: "Save changes" }).click();
+  await symptomEdit.getByLabel("症狀").fill("Migraine");
+  await symptomEdit.getByLabel("嚴重程度（1 到 5）").fill("4");
+  await symptomEdit.getByLabel("持續時間（分鐘，選填）").fill("45");
+  await symptomEdit.getByLabel("備註").fill("Corrected after review");
+  await symptomEdit.getByRole("button", { name: "儲存修改" }).click();
   await expect(symptomCard).toHaveCount(1);
   await expect(symptomCard.first()).toContainText("Migraine");
-  await expect(symptomCard.first()).toContainText("Severity 4/5");
-  await expect(symptomCard.first()).toContainText("45 minutes");
+  await expect(symptomCard.first()).toContainText("嚴重程度 4/5");
+  await expect(symptomCard.first()).toContainText("45 分鐘");
 
   await metricCard.getByTestId("edit-metric-button").click();
   const metricEdit = page.getByTestId("metric-edit-form");
   await metricEdit.locator('input[name="heart_rate_bpm"]').fill("75");
   await metricEdit.locator('input[name="blood_glucose_mg_dl"]').fill("95.55");
   await metricEdit.locator('input[name="note"]').fill("Corrected measurement");
-  await metricEdit.getByRole("button", { name: "Save changes" }).click();
+  await metricEdit.getByRole("button", { name: "儲存修改" }).click();
   await expect(metricCard).toHaveCount(1);
-  await expect(metricCard.first()).toContainText("75 bpm");
+  await expect(metricCard.first()).toContainText("75 次/分");
   await expect(metricCard.first()).toContainText("95.55 mg/dL");
   await expect(metricCard.first()).toContainText("Corrected measurement");
-  await expect(page.getByTestId("today-latest-metric")).toContainText("75 bpm");
+  await expect(page.getByTestId("today-latest-metric")).toContainText("75 次/分");
   await expect(page.getByTestId("today-symptom-card")).toContainText("Migraine");
 
-  await page.getByTestId("person-form").getByLabel("Display name").fill("Other Person");
-  await page.getByRole("button", { name: "Create Person" }).click();
+  await addPerson(page, "Other Person");
   await expect(page.getByTestId("person-card")).toHaveCount(2);
   await page.getByTestId("person-card").filter({ hasText: "Other Person" }).click();
   await expect(page.getByTestId("metric-list").getByTestId("metric-empty-state")).toBeVisible();
@@ -260,7 +266,7 @@ test("editing measurements and symptoms keeps Today, History, and People in sync
   await ownerPerson.focus();
   await ownerPerson.press("Space");
   await expect(page.getByTestId("metric-card")).toHaveCount(1);
-  await expect(page.getByTestId("metric-card")).toContainText("75 bpm");
+  await expect(page.getByTestId("metric-card")).toContainText("75 次/分");
   await expect(page.getByTestId("symptom-card")).toHaveCount(1);
   await expect(page.getByTestId("symptom-card")).toContainText("Migraine");
 
@@ -285,7 +291,7 @@ test("editing measurements and symptoms keeps Today, History, and People in sync
   await page.goto("/");
   await expect(page.getByTestId("session-email")).toContainText(`edit-owner-${marker}`);
   await expect(page.getByTestId("metric-card")).toHaveCount(1);
-  await expect(page.getByTestId("metric-card")).toContainText("75 bpm");
+  await expect(page.getByTestId("metric-card")).toContainText("75 次/分");
   await expect(page.getByTestId("symptom-card")).toHaveCount(1);
   await expect(page.getByTestId("symptom-card")).toContainText("Migraine");
 });

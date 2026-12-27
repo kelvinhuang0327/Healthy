@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openTab } from "./home";
 
 const password = "Synthetic-Only-Password-42";
 
@@ -8,14 +9,14 @@ async function register(
   displayName: string,
 ): Promise<void> {
   await page.goto("/");
-  await page.getByTestId("register-form").getByLabel("Email").fill(email);
-  await page.getByTestId("register-form").getByLabel("Password").fill(password);
+  await page.getByTestId("register-form").getByLabel("電子郵件").fill(email);
+  await page.getByTestId("register-form").getByLabel("密碼").fill(password);
   await page
     .getByTestId("register-form")
-    .getByLabel("Your display name")
+    .getByLabel("你的名稱")
     .fill(displayName);
-  await page.getByRole("button", { name: "Register securely" }).click();
-  await expect(page.getByText("Session active")).toBeVisible();
+  await page.getByRole("button", { name: "註冊" }).click();
+  await expect(page.getByText("已登入")).toBeVisible();
 }
 
 function syntheticPdf(lines: string[]): Buffer {
@@ -87,6 +88,7 @@ test("Home has one report action and Today uses confirmed file reports", async (
   await expect(page.getByTestId("confirm-report-button")).toHaveCount(0);
   await expect(page.getByTestId("confirm-detail-button")).toHaveCount(0);
 
+  await openTab(page, "資料");
   await reportsLink.click();
   await expect(page).toHaveURL(new RegExp(`${expectedReportsPath.replace("?", "\\?")}$`));
   await expect(page.getByTestId("reports-person-select")).toHaveValue(personId as string);
@@ -109,19 +111,20 @@ test("Home has one report action and Today uses confirmed file reports", async (
   await expect(page.getByTestId("report-review-section")).toBeVisible();
 
   const todaySection = page.getByTestId("today-section");
-  await page.getByRole("link", { name: "Back to Today" }).click();
+  await page.getByRole("link", { name: "回到今天" }).click();
   await expect(todaySection).toBeVisible();
   const pendingAttentionKinds = await todaySection
     .getByTestId("daily-attention-item")
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-attention-kind")));
   expect(pendingAttentionKinds).not.toContain("recent_report_imported");
 
+  await openTab(page, "資料");
   await page.getByTestId("reports-link").click();
   await expect(page.getByTestId("report-review-section")).toBeVisible();
   await page.getByTestId("report-candidate-value").first().fill("91.25");
   await page.getByTestId("report-source-name").fill("Corrected Browser Lab");
   await page.getByTestId("report-review-save").click();
-  await expect(page.getByTestId("report-intake-message")).toContainText("saved");
+  await expect(page.getByTestId("report-intake-message")).toContainText("已儲存");
 
   await page.reload();
   await expect(page.getByTestId("report-review-section")).toBeVisible();
@@ -131,7 +134,7 @@ test("Home has one report action and Today uses confirmed file reports", async (
   await expect(page.getByTestId("confirmed-health-report")).toBeVisible();
   await expect(page.getByTestId("confirmed-health-report")).toContainText("healthy.health-report.v1");
 
-  await page.getByRole("link", { name: "Back to Today" }).click();
+  await page.getByRole("link", { name: "回到今天" }).click();
   await expect(todaySection).toBeVisible();
 
   const confirmedReportItem = todaySection.locator(

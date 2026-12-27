@@ -40,6 +40,7 @@ async function proxy(request: NextRequest, context: RouteContext) {
   for (const name of [
     "content-type", "vary", "content-disposition", "cache-control",
     "content-security-policy", "x-content-type-options", "referrer-policy",
+    "x-healthy-error-code",
   ]) {
     const value = upstream.headers.get(name);
     if (value) {

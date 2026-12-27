@@ -29,6 +29,7 @@ from healthy.domain import metrics as metrics_domain
 from healthy.domain import notifications as notifications_domain
 from healthy.domain import outcomes as outcomes_domain
 from healthy.domain import reminders as reminders_domain
+from healthy.domain import report_intake_errors
 from healthy.domain import symptoms as symptoms_domain
 from healthy.infrastructure.database import Base, UTCDateTime
 
@@ -812,6 +813,14 @@ class ReportIntakeModel(Base):
     @property
     def report_voided_at(self) -> datetime | None:
         return None if self.report is None else self.report.voided_at
+
+    @property
+    def error_code(self) -> str | None:
+        return report_intake_errors.describe(self.error_message)[0]
+
+    @property
+    def error_page(self) -> int | None:
+        return report_intake_errors.describe(self.error_message)[1]
 
     @property
     def parser_metadata(self) -> dict[str, int | str | None]:

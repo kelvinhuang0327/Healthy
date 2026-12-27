@@ -45,6 +45,10 @@ SleepHours = Annotated[
 ]
 
 
+# The values written into an English sentence, so a client can word it itself.
+TextParams = dict[str, str | int | float | None]
+
+
 class AccountCreate(BaseModel):
     email: EmailStr
     password: str = Field(min_length=12, max_length=128)
@@ -288,6 +292,9 @@ class HealthScoreComponentSummary(BaseModel):
     penalty: int
     evidence_ids: list[uuid.UUID]
     rationale: str
+    rationale_params: dict[str, float | None] = Field(
+        description="The values written into rationale, so a client can word it itself."
+    )
 
 
 class HealthScoreCoverageSummary(BaseModel):
@@ -599,6 +606,8 @@ class DailyAttentionItemSummary(BaseModel):
     confidence: Literal["low", "medium", "high"]
     limitations: str
     rule_version: str
+    rationale_code: str = Field(description="Which rationale sentence this is.")
+    rationale_params: TextParams
 
 
 class InsightEvidenceSummary(BaseModel):
@@ -616,6 +625,7 @@ class InsightSummary(BaseModel):
     headline: str
     observed_at: datetime
     evidence: list[InsightEvidenceSummary]
+    headline_params: TextParams
 
 
 class AssistantTodaySummary(BaseModel):
@@ -645,6 +655,7 @@ class HealthHistoryItemSummary(BaseModel):
     unit: str | None
     detail: str | None
     source: HistorySourceSummary
+    text_params: TextParams
 
 
 class HealthReportObservationSummary(BaseModel):
@@ -843,6 +854,10 @@ class ReportIntakeSummary(BaseModel):
     pending_review: bool
     reported_at: datetime | None
     error_message: str | None
+    error_code: str | None = Field(
+        description="Stable code for error_message. Null when the message has no code."
+    )
+    error_page: int | None = Field(description="The PDF page error_message is about, if any.")
     report_id: uuid.UUID | None
     report_voided_at: datetime | None = Field(
         description="When the confirmed report was voided. Null while it still counts."

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { addPerson, openTab } from "./home";
 
 const originalPassword = "Synthetic-Original-Password-42";
 const nextPassword = "Synthetic-Replacement-Password-91";
@@ -16,10 +17,7 @@ for (const scenario of [
     await register(page, scenario.name);
     const primary = page.getByTestId("person-card").first();
     await primary.click({ timeout: 5_000 });
-    const form = page.getByTestId("person-form");
-    await form.getByLabel("Display name").fill("另一合成人物");
-    await form.getByLabel("Relationship").selectOption("child");
-    await form.getByRole("button", { name: "Create Person" }).click();
+    await addPerson(page, "另一合成人物", "child");
     const child = page.getByTestId("person-card").filter({ hasText: "另一合成人物" });
     await expect(child).toBeVisible();
     await child.scrollIntoViewIfNeeded();
@@ -57,19 +55,19 @@ for (const scenario of [
 async function signIn(page: Page, email: string, password: string) {
   await page.goto("/");
   const form = page.getByTestId("login-form");
-  await form.getByLabel("Email").fill(email);
-  await form.getByLabel("Password").fill(password);
-  await form.getByRole("button", { name: "Sign in" }).click();
+  await form.getByLabel("電子郵件").fill(email);
+  await form.getByLabel("密碼").fill(password);
+  await form.getByRole("button", { name: "登入" }).click();
 }
 
 async function register(page: Page, name: string): Promise<string> {
   const email = `account-summary-${crypto.randomUUID()}@example.com`;
   await page.goto("/");
   const form = page.getByTestId("register-form");
-  await form.getByLabel("Email").fill(email);
-  await form.getByLabel("Password").fill(originalPassword);
-  await form.getByLabel("Your display name").fill(name);
-  await form.getByRole("button", { name: "Register securely" }).click();
+  await form.getByLabel("電子郵件").fill(email);
+  await form.getByLabel("密碼").fill(originalPassword);
+  await form.getByLabel("你的名稱").fill(name);
+  await form.getByRole("button", { name: "註冊" }).click();
   await expect(page.getByTestId("session-email")).toHaveText(email);
   return email;
 }
@@ -83,21 +81,21 @@ test("password errors recover, success signs out every session, and only the new
     const email = await register(page, "Synthetic password owner");
     await signIn(otherPage, email, originalPassword);
     await expect(otherPage.getByTestId("session-email")).toHaveText(email);
-    await page.getByRole("link", { name: "Account settings" }).click();
+    await page.getByRole("link", { name: "帳號設定" }).click();
     const form = page.getByTestId("password-change-form");
-    await form.getByLabel("Current password").fill(originalPassword);
-    await form.getByLabel("New password", { exact: true }).fill(nextPassword);
-    await form.getByLabel("Confirm new password").fill("Synthetic-Mismatch-Password");
+    await form.getByLabel("目前的密碼").fill(originalPassword);
+    await form.getByLabel("新密碼", { exact: true }).fill(nextPassword);
+    await form.getByLabel("再輸入一次新密碼").fill("Synthetic-Mismatch-Password");
     await form.getByRole("button").click();
-    await expect(page.getByTestId("password-error")).toContainText("must match");
-    await form.getByLabel("Confirm new password").fill(nextPassword);
-    await form.getByLabel("Current password").fill("Synthetic-Wrong-Password");
+    await expect(page.getByTestId("password-error")).toContainText("不一樣");
+    await form.getByLabel("再輸入一次新密碼").fill(nextPassword);
+    await form.getByLabel("目前的密碼").fill("Synthetic-Wrong-Password");
     await form.getByRole("button").click();
-    await expect(page.getByTestId("password-error")).toContainText("Current password");
+    await expect(page.getByTestId("password-error")).toContainText("目前的密碼不正確");
     expect((await other.request.get("http://127.0.0.1:3000/api/v1/session")).status()).toBe(200);
-    await form.getByLabel("Current password").fill(originalPassword);
+    await form.getByLabel("目前的密碼").fill(originalPassword);
     await form.getByRole("button").click();
-    await expect(page.getByTestId("password-changed")).toContainText("All previous sessions");
+    await expect(page.getByTestId("password-changed")).toContainText("先前登入的裝置都已登出");
     expect((await first.cookies()).some((cookie) => cookie.name === "healthy_session")).toBe(false);
     expect((await other.request.get("http://127.0.0.1:3000/api/v1/session")).status()).toBe(401);
     expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain(nextPassword);
@@ -106,7 +104,7 @@ test("password errors recover, success signs out every session, and only the new
     await expect(page.getByTestId("session-email")).toHaveCount(0);
     await signIn(page, email, nextPassword);
     await expect(page.getByTestId("session-email")).toHaveText(email);
-    await page.getByRole("link", { name: "Account settings" }).click();
+    await page.getByRole("link", { name: "帳號設定" }).click();
     await expect(page.getByTestId("password-change-form")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   } finally {
@@ -121,11 +119,13 @@ test("Today and History download the selected person's escaped UTF-8 summary wit
   const personId = await primary.getAttribute("data-person-id");
   expect(personId).toBeTruthy();
   await primary.click();
+  await openTab(page, "紀錄");
   const metric = page.getByTestId("metric-form");
   await metric.locator('input[name="weight_kg"]').fill("61.25");
   await metric.locator('[name="note"]').fill("中文合成備註 <img src=\"https://external.invalid\">");
-  await metric.getByRole("button", { name: "Save metric" }).click();
+  await metric.getByRole("button", { name: "儲存量測" }).click();
   await expect(page.getByTestId("metric-list").getByTestId("metric-card")).toHaveCount(1);
+  await openTab(page, "資料");
   const responsePromise = page.waitForResponse((response) => response.url().endsWith(`/persons/${personId}/summary-export`));
   const downloadPromise = page.waitForEvent("download");
   await page.getByTestId("summary-export-link").click();
@@ -154,10 +154,7 @@ test("Today and History download the selected person's escaped UTF-8 summary wit
   expect(await local.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await local.close();
 
-  const personForm = page.getByTestId("person-form");
-  await personForm.getByLabel("Display name").fill("另一合成人物");
-  await personForm.getByLabel("Relationship").selectOption("child");
-  await personForm.getByRole("button", { name: "Create Person" }).click();
+  await addPerson(page, "另一合成人物", "child");
   const child = page.getByTestId("person-card").filter({ hasText: "另一合成人物" });
   await child.click();
   const childId = await child.getAttribute("data-person-id");

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
@@ -71,6 +71,8 @@ class ScoreComponent:
     penalty: int
     evidence_ids: tuple[uuid.UUID, ...]
     rationale: str
+    # The values written into the rationale, so a client can word it itself.
+    rationale_params: Mapping[str, float | None] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -284,6 +286,7 @@ def _component(
     score: int,
     evidence_ids: tuple[uuid.UUID, ...],
     rationale: str,
+    rationale_params: Mapping[str, float | None],
 ) -> ScoreComponent:
     return ScoreComponent(
         kind=kind,
@@ -292,6 +295,10 @@ def _component(
         penalty=100 - score,
         evidence_ids=evidence_ids,
         rationale=rationale,
+        rationale_params={
+            name: None if value is None else round(value, 2)
+            for name, value in rationale_params.items()
+        },
     )
 
 
@@ -447,6 +454,11 @@ def build_health_score(
                 f"diastolic {_format_value(cardiovascular.context['avg_diastolic'])} mmHg; "
                 f"rule penalties applied: {cardiovascular_rule_penalty}."
             ),
+            rationale_params={
+                "avg_systolic": avg_systolic,
+                "avg_diastolic": cardiovascular.context["avg_diastolic"],
+                "rule_penalty": cardiovascular_rule_penalty,
+            },
         ),
         _component(
             kind="metabolic",
@@ -458,6 +470,10 @@ def build_health_score(
                 f"named-lab and ALT rule penalties applied: "
                 f"{metabolic_rule_penalty}."
             ),
+            rationale_params={
+                "avg_glucose": metabolic.context["avg_glucose"],
+                "rule_penalty": metabolic_rule_penalty,
+            },
         ),
         _component(
             kind="activity",
@@ -469,6 +485,11 @@ def build_health_score(
                 f"{_format_value(avg_steps)}; BMI/activity rule penalties applied: "
                 f"{activity_rule_penalty}."
             ),
+            rationale_params={
+                "avg_sleep_hours": avg_sleep,
+                "avg_steps": avg_steps,
+                "rule_penalty": activity_rule_penalty,
+            },
         ),
         _component(
             kind="weight",
@@ -479,6 +500,7 @@ def build_health_score(
                 f"Weight score uses the latest person-owned weight and profile height; "
                 f"BMI {_format_value(bmi)}."
             ),
+            rationale_params={"bmi": bmi},
         ),
         ScoreComponent(
             kind="overall",
@@ -487,6 +509,11 @@ def build_health_score(
             penalty=overall_penalty,
             evidence_ids=overall_evidence_ids,
             rationale=overall_rationale,
+            rationale_params={
+                "overall_penalty": overall_penalty,
+                "active_alert_count": len(alerts),
+                "long_term_symptom_count": len(long_term_rows),
+            },
         ),
     )
 

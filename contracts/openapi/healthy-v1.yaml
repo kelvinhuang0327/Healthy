@@ -351,6 +351,31 @@
             "title": "Rationale",
             "type": "string"
           },
+          "rationale_code": {
+            "description": "Which rationale sentence this is.",
+            "title": "Rationale Code",
+            "type": "string"
+          },
+          "rationale_params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Rationale Params",
+            "type": "object"
+          },
           "rule_version": {
             "title": "Rule Version",
             "type": "string"
@@ -367,7 +392,9 @@
           "evidence_ids",
           "confidence",
           "limitations",
-          "rule_version"
+          "rule_version",
+          "rationale_code",
+          "rationale_params"
         ],
         "title": "DailyAttentionItemSummary",
         "type": "object"
@@ -1347,6 +1374,26 @@
           "source": {
             "$ref": "#/components/schemas/HistorySourceSummary"
           },
+          "text_params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Text Params",
+            "type": "object"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -1371,7 +1418,8 @@
           "primary_value",
           "unit",
           "detail",
-          "source"
+          "source",
+          "text_params"
         ],
         "title": "HealthHistoryItemSummary",
         "type": "object"
@@ -1916,6 +1964,21 @@
           "rationale": {
             "title": "Rationale",
             "type": "string"
+          },
+          "rationale_params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "The values written into rationale, so a client can word it itself.",
+            "title": "Rationale Params",
+            "type": "object"
           }
         },
         "required": [
@@ -1924,7 +1987,8 @@
           "points",
           "penalty",
           "evidence_ids",
-          "rationale"
+          "rationale",
+          "rationale_params"
         ],
         "title": "HealthScoreComponentSummary",
         "type": "object"
@@ -2150,6 +2214,26 @@
             "title": "Headline",
             "type": "string"
           },
+          "headline_params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Headline Params",
+            "type": "object"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -2175,7 +2259,8 @@
           "insight_type",
           "headline",
           "observed_at",
-          "evidence"
+          "evidence",
+          "headline_params"
         ],
         "title": "InsightSummary",
         "type": "object"
@@ -2407,6 +2492,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stable code for error_message. Null when the message has no code.",
+            "title": "Error Code"
+          },
           "error_message": {
             "anyOf": [
               {
@@ -2417,6 +2514,18 @@
               }
             ],
             "title": "Error Message"
+          },
+          "error_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The PDF page error_message is about, if any.",
+            "title": "Error Page"
           },
           "extraction_method": {
             "enum": [
@@ -2547,6 +2656,8 @@
           "pending_review",
           "reported_at",
           "error_message",
+          "error_code",
+          "error_page",
           "report_id",
           "report_voided_at",
           "created_at",
@@ -2795,6 +2906,18 @@
             "title": "Created At",
             "type": "string"
           },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Stable code for error_message. Null when the message has no code.",
+            "title": "Error Code"
+          },
           "error_message": {
             "anyOf": [
               {
@@ -2805,6 +2928,18 @@
               }
             ],
             "title": "Error Message"
+          },
+          "error_page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The PDF page error_message is about, if any.",
+            "title": "Error Page"
           },
           "extraction_method": {
             "enum": [
@@ -2928,6 +3063,8 @@
           "pending_review",
           "reported_at",
           "error_message",
+          "error_code",
+          "error_page",
           "report_id",
           "report_voided_at",
           "created_at",

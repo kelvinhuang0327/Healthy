@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addPerson, openTab, shownDateTime } from "./home";
 
 const password = "Synthetic-Only-Password-42";
 
@@ -8,14 +9,14 @@ async function register(
   displayName: string,
 ): Promise<string> {
   await page.goto("/");
-  await page.getByTestId("register-form").getByLabel("Email").fill(email);
-  await page.getByTestId("register-form").getByLabel("Password").fill(password);
+  await page.getByTestId("register-form").getByLabel("電子郵件").fill(email);
+  await page.getByTestId("register-form").getByLabel("密碼").fill(password);
   await page
     .getByTestId("register-form")
-    .getByLabel("Your display name")
+    .getByLabel("你的名稱")
     .fill(displayName);
-  await page.getByRole("button", { name: "Register securely" }).click();
-  await expect(page.getByText("Session active")).toBeVisible();
+  await page.getByRole("button", { name: "註冊" }).click();
+  await expect(page.getByText("已登入")).toBeVisible();
   const defaultPerson = page.getByTestId("person-card").first();
   return (await defaultPerson.getAttribute("data-person-id")) ?? "";
 }
@@ -31,24 +32,25 @@ test("selected Person actions reload from the API and complete idempotently", as
   await page.getByTestId("person-card").first().click();
   await expect(page.getByTestId("selected-person-pill")).toBeVisible();
 
+  await openTab(page, "行動");
   const actionList = page.getByTestId("action-list");
   await expect(actionList.getByTestId("action-empty-state")).toHaveText(
-    "No actions recorded yet.",
+    "還沒有行動。",
   );
 
   const form = page.getByTestId("action-form");
   const dueAtLocal = "2026-08-01T18:30";
-  await form.getByLabel("Title").fill("Evening walk");
-  await form.getByLabel("Description").fill("Walk around the neighborhood");
-  await form.getByLabel("Due at").fill(dueAtLocal);
-  await form.getByRole("button", { name: "Create action" }).click();
+  await form.getByLabel("標題").fill("Evening walk");
+  await form.getByLabel("說明").fill("Walk around the neighborhood");
+  await form.getByLabel("期限").fill(dueAtLocal);
+  await form.getByRole("button", { name: "新增行動" }).click();
 
   await expect(actionList.getByTestId("action-card")).toHaveCount(1);
   await expect(actionList.getByTestId("action-empty-state")).toHaveCount(0);
   let actionCard = actionList.getByTestId("action-card").first();
   await expect(actionCard).toContainText("Evening walk");
   await expect(actionCard).toContainText("Walk around the neighborhood");
-  await expect(actionCard).toContainText("Status: todo");
+  await expect(actionCard).toContainText("狀態：待完成");
   const actionId = (await actionCard.getAttribute("data-action-id")) ?? "";
   expect(actionId).not.toBe("");
 
@@ -69,34 +71,25 @@ test("selected Person actions reload from the API and complete idempotently", as
     dueAtLocal,
   );
   expect(apiAction.due_at).toBe(expectedDueAt);
-  const displayedDueAt = await page.evaluate(
-    (dueAt) => new Date(dueAt).toLocaleString(),
-    apiAction.due_at,
-  );
-  await expect(actionCard).toContainText(displayedDueAt);
+  await expect(actionCard).toContainText(`期限 ${await shownDateTime(page, apiAction.due_at)}`);
 
   await page.reload();
   actionCard = page.getByTestId("action-card").first();
   await expect(actionCard).toHaveAttribute("data-action-id", actionId);
   await expect(actionCard).toContainText("Walk around the neighborhood");
 
-  await actionCard.getByRole("button", { name: "Complete action" }).click();
+  await actionCard.getByRole("button", { name: "完成這個行動" }).click();
   actionCard = page.getByTestId("action-card").first();
   await expect(actionCard).toHaveAttribute("data-action-status", "done");
-  await expect(actionCard).toContainText("Status: done");
+  await expect(actionCard).toContainText("狀態：已完成");
   const firstCompletedAt = await actionCard.getAttribute("data-completed-at");
   expect(firstCompletedAt).toBeTruthy();
 
-  await actionCard.getByRole("button", { name: "Complete again" }).click();
+  await actionCard.getByRole("button", { name: "再完成一次" }).click();
   actionCard = page.getByTestId("action-card").first();
   await expect(actionCard).toHaveAttribute("data-completed-at", firstCompletedAt ?? "");
 
-  await page.getByTestId("person-form").getByLabel("Display name").fill("Other Person");
-  await page
-    .getByTestId("person-form")
-    .getByLabel("Relationship")
-    .selectOption("family");
-  await page.getByRole("button", { name: "Create Person" }).click();
+  await addPerson(page, "Other Person");
   const otherPerson = page.getByTestId("person-card").filter({ hasText: "Other Person" });
   await otherPerson.click();
   await expect(page.getByTestId("action-list").getByTestId("action-card")).toHaveCount(0);

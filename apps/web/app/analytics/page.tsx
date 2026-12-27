@@ -5,41 +5,35 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   api,
+  errorText,
   type HealthAnalytics,
   type HealthAnalyticsMetric,
   type HealthAnalyticsSeries,
   type Person,
   type SessionSummary,
 } from "../../lib/api";
-import { formatNumber, TrendChart } from "./trend-chart";
+import { codeLabel, personOption } from "../../lib/api-text.ts";
+import { formatNumber, unitLabel } from "../../lib/format.ts";
+import { strings } from "../../lib/strings.ts";
+import { formatReading, TrendChart } from "./trend-chart";
 
-const periodOptions = [
-  { days: 30, label: "Last 30 days" },
-  { days: 90, label: "Last 90 days" },
-  { days: 180, label: "Last 180 days" },
-  { days: 365, label: "Last 365 days" },
-  { days: 1826, label: "Last 5 years" },
-] as const;
+const t = strings.analytics;
+
+const periods = [30, 90, 180, 365, 1826] as const;
+
+function metricName(code: string, label: string): string {
+  const name = codeLabel(strings.metrics.names, code);
+  return name === code ? label : name;
+}
 
 function formatPercent(value: number | null): string {
-  return value === null ? "Not available" : `${value > 0 ? "+" : ""}${value.toFixed(1)}%`;
+  return value === null
+    ? t.notAvailable
+    : `${value > 0 ? "+" : ""}${formatNumber(Number(value.toFixed(1)))}%`;
 }
 
 function directionLabel(direction: HealthAnalyticsSeries["direction"]): string {
-  switch (direction) {
-    case "up":
-      return "Increasing";
-    case "down":
-      return "Decreasing";
-    case "stable":
-      return "Stable";
-    case "unclear":
-      return "No clear trend";
-    case "insufficient_data":
-      return "Not enough data for trend";
-    default:
-      return "No data";
-  }
+  return codeLabel(t.directions, direction);
 }
 
 function groupByChart(summaries: HealthAnalyticsMetric[]): HealthAnalyticsMetric[][] {
@@ -50,42 +44,39 @@ function groupByChart(summaries: HealthAnalyticsMetric[]): HealthAnalyticsMetric
   return [...charts.values()];
 }
 
-function unitLabel(unit: string | null): string {
-  return unit ?? "no unit recorded";
+function labUnitLabel(unit: string | null): string {
+  return unit ?? t.noUnit;
 }
 
 function SeriesStatistics({ series, unit }: { series: HealthAnalyticsSeries; unit: string | null }) {
-  const suffix = unit === null ? "" : ` ${unit}`;
+  const suffix = unit === null ? "" : ` ${unitLabel(unit)}`;
   const withUnit = (value: number | null) =>
-    value === null ? "Not available" : `${formatNumber(value)}${suffix}`;
+    value === null ? t.notAvailable : `${formatReading(value)}${suffix}`;
 
   return (
     <>
       {series.points >= 2 ? (
-        <p className="history-value">First: {withUnit(series.first_value)}</p>
+        <p className="history-value">{t.first(withUnit(series.first_value))}</p>
       ) : null}
-      <p className="history-value">Latest: {withUnit(series.last_value)}</p>
+      <p className="history-value">{t.latest(withUnit(series.last_value))}</p>
       <p className="history-provenance">
-        Median: {withUnit(series.median_value)} &middot; Range: {withUnit(series.min_value)} to{" "}
-        {withUnit(series.max_value)}
+        {t.medianAndRange(
+          withUnit(series.median_value),
+          withUnit(series.min_value),
+          withUnit(series.max_value),
+        )}
       </p>
-      <p className="history-provenance">{series.points} data point(s)</p>
-      <p className="history-provenance">
-        Typical change over this period: {formatPercent(series.change_percent)}
-      </p>
-      <p className="history-provenance">
-        Typical daily change: {series.slope_per_day === null
-          ? "Not available"
-          : `${formatNumber(series.slope_per_day)}${suffix}/day`}
-      </p>
+      <p className="history-provenance">{t.points(formatNumber(series.points))}</p>
+      <p className="history-provenance">{t.change(formatPercent(series.change_percent))}</p>
+      <p className="history-provenance">{t.dailyChange(withUnit(series.slope_per_day))}</p>
       {series.direction === "insufficient_data" ? (
         <p className="history-provenance">
-          A trend needs at least 3 readings spread over a day or more.
+          {t.trendNeeds}
         </p>
       ) : null}
       {series.direction === "unclear" ? (
         <p className="history-provenance" data-testid="analytics-unclear-note">
-          The change depends on a single reading, so no direction is shown.
+          {t.unclearNote}
         </p>
       ) : null}
     </>
@@ -95,7 +86,7 @@ function SeriesStatistics({ series, unit }: { series: HealthAnalyticsSeries; uni
 function MetricCard({ summaries }: { summaries: HealthAnalyticsMetric[] }) {
   const [first] = summaries;
   const isGroup = summaries.length > 1;
-  const title = first.chart === "blood_pressure" ? "Blood pressure" : first.label;
+  const title = metricName(first.chart, first.label);
   const hasData = summaries.some((summary) => summary.points > 0);
 
   return (
@@ -116,7 +107,7 @@ function MetricCard({ summaries }: { summaries: HealthAnalyticsMetric[] }) {
             title={title}
             unit={first.unit}
             series={summaries.map((summary) => ({
-              label: summary.label,
+              label: metricName(summary.metric, summary.label),
               points: summary.series,
             }))}
           />
@@ -129,7 +120,7 @@ function MetricCard({ summaries }: { summaries: HealthAnalyticsMetric[] }) {
                 data-analytics-metric={summary.metric}
               >
                 <div className="session">
-                  <h3>{summary.label}</h3>
+                  <h3>{metricName(summary.metric, summary.label)}</h3>
                   <span className="pill">{directionLabel(summary.direction)}</span>
                 </div>
                 <SeriesStatistics series={summary} unit={summary.unit} />
@@ -141,7 +132,7 @@ function MetricCard({ summaries }: { summaries: HealthAnalyticsMetric[] }) {
         </>
       ) : (
         <p className="history-empty" data-testid="analytics-no-data">
-          No data recorded in the selected period.
+          {t.empty}
         </p>
       )}
     </article>
@@ -175,7 +166,7 @@ function HealthAnalyticsContent() {
         setSession(null);
         setPersons([]);
         setSelectedPersonId(null);
-        setError("Sign in to view Health Analytics.");
+        setError(t.signIn);
       })
       .finally(() => setAuthLoading(false));
   }, [requestedPersonId]);
@@ -208,7 +199,7 @@ function HealthAnalyticsContent() {
         if (!cancelled) {
           setAnalytics(null);
           setLoadedAnalyticsKey(analyticsKey);
-          setError(reason instanceof Error ? reason.message : "Could not load Health Analytics");
+          setError(errorText(reason, t.loadFailed));
         }
       })
       ;
@@ -221,31 +212,29 @@ function HealthAnalyticsContent() {
     <main>
       <header>
         <Link className="back-link" href="/">
-          Back to Today
+          {strings.app.backToToday}
         </Link>
-        <h1>Health Analytics</h1>
+        <h1>{t.title}</h1>
         <p className="lede">
-          Review deterministic changes in the health metrics you have recorded. These summaries
-          describe the selected period and do not diagnose or predict health outcomes. Direction
-          comes from the typical change between readings, so one unusual reading does not decide it.
+          {t.lede}
         </p>
       </header>
 
-      {authLoading ? <p data-testid="analytics-auth-loading">Loading Health Analytics&hellip;</p> : null}
+      {authLoading ? <p data-testid="analytics-auth-loading">{t.loading}</p> : null}
       {!authLoading && !session ? (
         <p className="error" role="alert" data-testid="analytics-auth-error">
           {error}
         </p>
       ) : null}
       {!authLoading && session && !selectedPerson ? (
-        <p data-testid="analytics-no-person">No Person is available for Health Analytics.</p>
+        <p data-testid="analytics-no-person">{t.noPerson}</p>
       ) : null}
 
       {!authLoading && session && selectedPerson ? (
         <section className="history-page" data-testid="analytics-page">
           <div className="history-toolbar">
             <label>
-              Person
+              {strings.common.person}
               <select
                 value={effectiveSelectedPersonId}
                 onChange={(event) => setSelectedPersonId(event.target.value)}
@@ -253,21 +242,21 @@ function HealthAnalyticsContent() {
               >
                 {persons.map((person) => (
                   <option key={person.id} value={person.id}>
-                    {person.display_name} ({person.relationship})
+                    {personOption(person)}
                   </option>
                 ))}
               </select>
             </label>
             <label>
-              Period
+              {t.period}
               <select
                 value={days}
                 onChange={(event) => setDays(Number(event.target.value))}
                 data-testid="analytics-period"
               >
-                {periodOptions.map((option) => (
-                  <option key={option.days} value={option.days}>
-                    {option.label}
+                {periods.map((period) => (
+                  <option key={period} value={period}>
+                    {t.periods[period]}
                   </option>
                 ))}
               </select>
@@ -279,7 +268,7 @@ function HealthAnalyticsContent() {
               {error}
             </p>
           ) : null}
-          {analyticsLoading ? <p data-testid="analytics-loading">Loading trends&hellip;</p> : null}
+          {analyticsLoading ? <p data-testid="analytics-loading">{t.loadingTrends}</p> : null}
 
           {analytics && !analyticsLoading ? (
             <>
@@ -289,10 +278,10 @@ function HealthAnalyticsContent() {
                 ))}
               </section>
               <section className="history-page" data-testid="analytics-labs">
-                <h2 className="trend-section-heading">Lab results from confirmed reports</h2>
+                <h2 className="trend-section-heading">{t.labsTitle}</h2>
                 {analytics.lab_trends.length === 0 ? (
                   <p className="history-empty" data-testid="analytics-labs-empty">
-                    No numeric lab results from confirmed reports in the selected period.
+                    {t.labsEmpty}
                   </p>
                 ) : (
                   <div className="trend-grid">
@@ -305,19 +294,16 @@ function HealthAnalyticsContent() {
                         data-analytics-lab-unit={lab.unit ?? ""}
                       >
                         <div className="session">
-                          <h3>
-                            {lab.label} ({unitLabel(lab.unit)})
-                          </h3>
+                          <h3>{t.labTitle(lab.label, labUnitLabel(lab.unit))}</h3>
                           <span className="pill">{directionLabel(lab.direction)}</span>
                         </div>
                         {lab.other_units.length > 0 ? (
                           <p className="history-provenance" data-testid="analytics-lab-unit-note">
-                            Also reported as: {lab.other_units.map(unitLabel).join(", ")}. Different
-                            units are charted and calculated separately.
+                            {t.otherUnits(lab.other_units.map(labUnitLabel).join("、"))}
                           </p>
                         ) : null}
                         <TrendChart
-                          title={`${lab.label} (${unitLabel(lab.unit)})`}
+                          title={t.labTitle(lab.label, labUnitLabel(lab.unit))}
                           unit={lab.unit}
                           series={[{ label: lab.label, points: lab.series }]}
                         />
@@ -337,7 +323,7 @@ function HealthAnalyticsContent() {
 
 export default function HealthAnalyticsPage() {
   return (
-    <Suspense fallback={<main><p data-testid="analytics-auth-loading">Loading Health Analytics&hellip;</p></main>}>
+    <Suspense fallback={<main><p data-testid="analytics-auth-loading">{t.loading}</p></main>}>
       <HealthAnalyticsContent />
     </Suspense>
   );

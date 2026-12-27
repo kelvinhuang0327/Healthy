@@ -640,6 +640,7 @@ def get_health_score(
                 penalty=component.penalty,
                 evidence_ids=list(component.evidence_ids),
                 rationale=component.rationale,
+                rationale_params=dict(component.rationale_params),
             )
             for component in result.components
         ],
@@ -1391,6 +1392,8 @@ def get_assistant_today(
                 confidence=item.confidence,
                 limitations=item.limitations,
                 rule_version=item.rule_version,
+                rationale_code=item.rationale_code,
+                rationale_params=dict(item.rationale_params),
             )
             for item in result.daily_attention
         ],
@@ -1411,6 +1414,7 @@ def get_assistant_today(
                     )
                     for evidence in insight.evidence
                 ],
+                headline_params=dict(insight.headline_params),
             )
             for insight in result.insights
         ],
@@ -1451,6 +1455,7 @@ def get_health_history(
                 report_id=item.source.report_id,
                 report_source_name=item.source.report_source_name,
             ),
+            text_params=dict(item.text_params),
         )
         for item in history
     ]

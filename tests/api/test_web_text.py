@@ -28,6 +28,7 @@ from fastapi.testclient import TestClient
 from healthy.application import history, risk_alert_inputs
 from healthy.domain import (
     action_recommendations,
+    apple_health,
     assistant,
     health_score,
     insights,
@@ -158,6 +159,9 @@ def test_every_fixed_error_message_has_a_code() -> None:
         ("application/services.py", "ReportIntakeNoObservationsError"),
         ("domain/report_intakes.py", "ReportIntakeTooLargeError"),
         ("domain/report_intakes.py", "ReportIntakeUnsupportedTypeError"),
+        ("domain/apple_health.py", "AppleHealthImportError"),
+        ("domain/apple_health.py", "AppleHealthTooLargeError"),
+        ("presentation/api.py", "AppleHealthTooLargeError"),
     ]:
         raised = _string_arguments(API / path, error, 0)
         assert raised
@@ -390,6 +394,8 @@ def test_every_sentence_and_code_is_shown_in_chinese() -> None:
     calls += [(v, ["codeLabel", "today.severities", v]) for v in _literals(severity)]
     calls += [(v, ["codeLabel", "people.relationships", v]) for v in PersonRelationship]
     calls += [(v, ["codeLabel", "actions.statuses", v]) for v in HealthActionStatus]
+    calls += [(v, ["codeLabel", "appleHealth.kinds", v]) for v in apple_health.AppleHealthKind]
+    calls += [(v, ["codeLabel", "appleHealth.reasons", v]) for v in apple_health.SkipReason]
 
     for message, code in ERROR_CODES.items():
         calls.append((message, ["requestErrorText", 400, code, message]))
@@ -409,6 +415,23 @@ def test_every_sentence_and_code_is_shown_in_chinese() -> None:
         for text in shown.values() if isinstance(shown, dict) else [shown]:
             _assert_chinese(original, text)
             assert text != original, call
+
+
+def test_the_web_app_names_the_source_of_a_measurement() -> None:
+    rows = [
+        {"source_type": "manual", "note": None},
+        {"source_type": "external_csv", "note": None},
+        *({"source_type": "external_csv", "note": n} for n in apple_health.NOTES.values()),
+    ]
+    shown = _node(
+        """
+        import { readFileSync } from "node:fs";
+        const { metricSource } = await import(process.argv[1] + "/lib/format.ts");
+        console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(metricSource)));
+        """,
+        rows,
+    )
+    assert shown == ["手動輸入", "CSV 匯入", *["Apple 健康"] * len(apple_health.NOTES)]
 
 
 def test_history_is_worded_in_chinese() -> None:

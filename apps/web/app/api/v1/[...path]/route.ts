@@ -25,17 +25,24 @@ async function proxy(request: NextRequest, context: RouteContext) {
       headers.set(name, value);
     }
   }
-  const body =
-    request.method === "GET" || request.method === "HEAD"
-      ? undefined
-      : await request.arrayBuffer();
-  const upstream = await fetch(target, {
+  const init: RequestInit & { duplex?: "half" } = {
     method: request.method,
     headers,
-    body,
     redirect: "manual",
     cache: "no-store",
-  });
+  };
+  if (path.includes("apple-health")) {
+    // An iPhone export can be hundreds of MB, so it passes through without being held here.
+    // fetch keeps a copy of the whole body to send again after a redirect or a sign-in
+    // prompt, unless neither can happen: that is what the last two settings say.
+    init.body = request.body;
+    init.duplex = "half";
+    init.redirect = "error";
+    init.window = null;
+  } else if (request.method !== "GET" && request.method !== "HEAD") {
+    init.body = await request.arrayBuffer();
+  }
+  const upstream = await fetch(target, init);
   const responseHeaders = new Headers();
   for (const name of [
     "content-type", "vary", "content-disposition", "cache-control",

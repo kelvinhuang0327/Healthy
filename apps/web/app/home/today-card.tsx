@@ -9,7 +9,7 @@ import {
   insightHeadline,
   recommendationText,
 } from "../../lib/api-text.ts";
-import { formatDateTime, formatNumber, metricReadings } from "../../lib/format.ts";
+import { formatDateTime, formatNumber, metricReadings, metricSource } from "../../lib/format.ts";
 import { strings } from "../../lib/strings.ts";
 import {
   acceptedActionIdentityKey,
@@ -292,11 +292,7 @@ function LatestMetric({ metric }: { metric: HealthMetric | null }) {
     <div data-testid="today-latest-metric">
       <p data-testid="today-latest-metric-recorded-at">{formatDateTime(metric.recorded_at)}</p>
       <p data-testid="today-latest-metric-source">
-        {strings.common.source(
-          metric.source_type === "external_csv"
-            ? strings.metrics.importedCsv
-            : strings.metrics.manual,
-        )}
+        {strings.common.source(metricSource(metric))}
       </p>
       <ul className="metric-values" data-testid="today-latest-metric-values">
         {metricReadings(metric).map(({ name, value }) => (

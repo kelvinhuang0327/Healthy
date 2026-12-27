@@ -1,6 +1,12 @@
 import type { HealthMetric, Person } from "../../lib/api";
-import { formatDateTime, localDateTimeInputValue, metricReadings } from "../../lib/format.ts";
+import {
+  formatDateTime,
+  localDateTimeInputValue,
+  metricReadings,
+  metricSource,
+} from "../../lib/format.ts";
 import { strings } from "../../lib/strings.ts";
+import { ShowMore, useShownCount } from "../show-more";
 import { metricLabel, VoidNotice } from "../voided-records";
 import type { HomeData } from "./use-home-data";
 import type { RecordEntry } from "./use-record-entry";
@@ -164,6 +170,7 @@ export function MetricListCard({ person, home, records }: {
     setEditingMetricId,
   } = home;
   const { metricSaving, voidSaving, setRecordVoided, updateHealthMetric } = records;
+  const { shown, showMore } = useShownCount(person.id);
   return (
     <article className="card">
       <h2>{t.listTitle(person.display_name)}</h2>
@@ -187,7 +194,7 @@ export function MetricListCard({ person, home, records }: {
             {t.empty}
           </li>
         ) : null}
-        {metrics.map((metric) => (
+        {metrics.slice(0, shown).map((metric) => (
           <li
             className="metric"
             key={metric.id}
@@ -204,7 +211,7 @@ export function MetricListCard({ person, home, records }: {
                 }`}
                 data-testid="metric-source-badge"
               >
-                {metric.source_type === "external_csv" ? t.importedCsv : t.manual}
+                {metricSource(metric)}
               </span>
             </div>
             <ul className="metric-values">
@@ -267,6 +274,7 @@ export function MetricListCard({ person, home, records }: {
           </li>
         ))}
       </ul>
+      <ShowMore shown={shown} total={metrics.length} onShowMore={showMore} />
     </article>
   );
 }

@@ -13,6 +13,7 @@ import {
 import { historyText } from "../../lib/api-text.ts";
 import { formatDateTime } from "../../lib/format.ts";
 import { strings } from "../../lib/strings.ts";
+import { ShowMore, useShownCount } from "../show-more";
 
 type HistoryFilter = "all" | HealthHistoryKind;
 
@@ -33,6 +34,7 @@ export default function HealthHistoryPage() {
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const { shown, showMore } = useShownCount(filter);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,7 +141,7 @@ export default function HealthHistoryPage() {
             </p>
           ) : (
             <ol className="history-list" data-testid="history-list">
-              {visibleHistory.map((item) => {
+              {visibleHistory.slice(0, shown).map((item) => {
                 const text = historyText(item);
                 return (
                   <li
@@ -171,6 +173,7 @@ export default function HealthHistoryPage() {
               })}
             </ol>
           )}
+          <ShowMore shown={shown} total={visibleHistory.length} onShowMore={showMore} />
         </section>
       ) : !error ? (
         <p data-testid="history-no-person">{t.noPerson}</p>

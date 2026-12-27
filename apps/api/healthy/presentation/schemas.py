@@ -22,6 +22,7 @@ from healthy.domain import outcomes as outcomes_domain
 from healthy.domain import reminders as reminders_domain
 from healthy.domain import report_intakes as report_intakes_domain
 from healthy.domain import symptoms as symptoms_domain
+from healthy.domain.apple_health import AppleHealthKind, SkipReason
 from healthy.domain.identity import PersonRelationship
 from healthy.domain.records import RecordCollection
 
@@ -228,6 +229,38 @@ class ExternalMetricCsvImportSummary(BaseModel):
             "Rows skipped because the matching record is voided. Not part of duplicate_count."
         )
     )
+
+
+class AppleHealthSkipSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    reason: SkipReason
+    count: int
+
+
+class AppleHealthKindSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    kind: AppleHealthKind
+    day_count: int
+    first_date: date | None
+    last_date: date | None
+    new_count: int
+    duplicate_count: int
+    skipped: list[AppleHealthSkipSummary]
+
+
+class AppleHealthImportSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    imported: bool = Field(
+        description="False for a preview, which writes nothing; new_count is then what would be."
+    )
+    new_count: int
+    duplicate_count: int
+    skipped_count: int
+    ignored_record_count: int = Field(description="Records of types Healthy does not keep.")
+    kinds: list[AppleHealthKindSummary]
 
 
 class HealthAnalyticsPoint(BaseModel):
